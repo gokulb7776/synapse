@@ -1,0 +1,82 @@
+/**
+ * Express server entry point.
+ */
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { verifyConnection, closeDriver } from './config/neo4j.js';
+import notesRouter from './routes/notes.js';
+import healthRouter from './routes/health.js';
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+// ─── Middleware ───────────────────────────────────────────────────
+
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
+
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  credentials: true,
+}));
+
+app.use(express.json({ limit: '1mb' }));
+
+// Rate limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use(limiter);
+
+// ─── Routes ──────────────────────────────────────────────────────
+
+app.use('/health', healthRouter);
+app.use('/notes', notesRouter);
+
+// ─── Error handler ───────────────────────────────────────────────
+
+app.use((err, _req, res, _next) => {
+  console.error('[server] Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+// ─── Start ───────────────────────────────────────────────────────
+
+async function start() {
+  console.log(`[server] Starting in ${process.env.NODE_ENV || 'development'} mode...`);
+
+  const connected = await verifyConnection();
+  if (!connected) {
+    console.warn('[server] Neo4j not available — server will start but DB operations will fail.');
+  }
+
+  app.listen(PORT, () => {
+    console.log(`[server] Listening on http://localhost:${PORT}`);
+  });
+}
+
+// Graceful shutdown
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, async () => {
+    console.log(`[server] Received ${signal}, shutting down...`);
+    await closeDriver();
+    process.exit(0);
+  });
+}
+
+// Only start listening if not running in test mode
+if (process.env.NODE_ENV !== 'test') {
+  start().catch(err => {
+    console.error('[server] Failed to start:', err);
+    process.exit(1);
+  });
+}
+
+export default app;

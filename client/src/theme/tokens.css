@@ -1,0 +1,162 @@
+/* ============================================================
+   Knowledge Graph Explorer — Design Tokens
+   Based on Vesper.ai theme (dark, liquid-metal aesthetic)
+   ============================================================ */
+
+:root {
+  /* ---- Core palette ---- */
+  --bg: #000000;
+  --bg-surface: #0a0a0a;
+  --bg-elevated: #111111;
+  --bg-hover: #1a1a1a;
+  --text: #ffffff;
+  --text-secondary: #d8d8d8;
+  --text-muted: #9a9a9a;
+  --muted: #9a9a9a;
+  --stat: #d8d8d8;
+  --border: rgba(255, 255, 255, 0.16);
+  --border-soft: rgba(255, 255, 255, 0.12);
+  --border-hover: rgba(255, 255, 255, 0.32);
+  --accent: #7b9fff;
+  --accent-dim: rgba(123, 159, 255, 0.15);
+  --danger: #ff5c5c;
+  --danger-dim: rgba(255, 92, 92, 0.15);
+  --success: #4ade80;
+  --success-dim: rgba(74, 222, 128, 0.15);
+  --warning: #f59e0b;
+
+  /* ---- Typography ---- */
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Instrument Serif", "Times New Roman", Times, serif;
+  --logo: 15.5px;
+  --logo-mark: 22px;
+  --nav: 14px;
+  --nav-h: 40px;
+  --btn: 13.5px;
+  --btn-h: 40px;
+  --hero-btn-h: 42px;
+  --h1: 48px;
+  --lede: 15.5px;
+  --badge: 12.5px;
+  --stat-size: 13.5px;
+
+  /* ---- Spacing ---- */
+  --header-y: 22px;
+  --header-x: 40px;
+  --stats-x: 72px;
+  --stats-y: 36px;
+  --hero-gap: 85px;
+  --copy-max: 860px;
+  --lede-max: 470px;
+  --sidebar-w: 280px;
+  --topbar-h: 56px;
+
+  /* ---- Radii ---- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  /* ---- Shadows ---- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --shadow-glow: 0 0 18px rgba(200, 210, 230, 0.18);
+
+  /* ---- Transitions ---- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 0.15s;
+  --duration-normal: 0.25s;
+  --duration-slow: 0.35s;
+
+  /* ---- Graph tokens (Cytoscape) ---- */
+  --graph-node-default: #3a3a3a;
+  --graph-node-active: #ffffff;
+  --graph-node-stub: #2a2a2a;
+  --graph-node-stub-border: rgba(255, 255, 255, 0.25);
+  --graph-edge-default: rgba(255, 255, 255, 0.18);
+  --graph-edge-highlight: rgba(123, 159, 255, 0.7);
+  --graph-edge-path: #7b9fff;
+  --graph-label-color: #d8d8d8;
+  --graph-label-size: 11px;
+  --graph-bg: #000000;
+  /* Community colors */
+  --graph-community-0: #7b9fff;
+  --graph-community-1: #ff7b9f;
+  --graph-community-2: #9fff7b;
+  --graph-community-3: #ff9f7b;
+  --graph-community-4: #7bffd4;
+  --graph-community-5: #d47bff;
+  --graph-community-6: #ffd47b;
+  --graph-community-7: #7bffa0;
+
+  /* ---- Liquid-metal button gradients ---- */
+  --btn-solid-bg: linear-gradient(180deg, #ffffff 0%, #e7e7e7 48%, #cfcfcf 100%);
+  --btn-solid-hover: linear-gradient(180deg, #fff 0%, #f3f6ff 42%, #d5def2 100%);
+  --btn-ghost-bg: linear-gradient(135deg, rgba(255,255,255,0.1), rgba(0,0,0,0.45) 50%, rgba(160,175,200,0.08));
+  --btn-ghost-hover: linear-gradient(135deg, rgba(210,225,255,0.18), rgba(0,0,0,0.35) 48%, rgba(180,195,220,0.16));
+  --nav-pill-bg: linear-gradient(105deg, #050505 0%, #2a2a2a 48%, #4a4a4a 100%);
+  --nav-pill-hover: linear-gradient(105deg, #111 0%, #3a3a3a 45%, #6a6a6a 100%);
+
+  /* ---- Editor / Markdown preview ---- */
+  --editor-bg: #0a0a0a;
+  --editor-line-number: #4a4a4a;
+  --editor-cursor: #ffffff;
+  --editor-selection: rgba(123, 159, 255, 0.25);
+  --preview-bg: #000000;
+  --preview-link: #7b9fff;
+  --preview-code-bg: #1a1a1a;
+  --preview-blockquote-border: rgba(255, 255, 255, 0.16);
+  --preview-hr: rgba(255, 255, 255, 0.12);
+}
+
+/* ---- Global font smoothing & reset ---- */
+html {
+  scroll-behavior: smooth;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  background: #000000 !important;
+  color: #ffffff;
+  background: var(--bg, #000000);
+  color: var(--text, #ffffff);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+/* ---- Scrollbar styling (dark) ---- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}

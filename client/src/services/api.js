@@ -1,0 +1,114 @@
+/**
+ * API service — handles all HTTP requests to the backend.
+ * Attaches Firebase ID token to every request.
+ * Includes retry/backoff for cold starts.
+ */
+import { getIdToken } from './firebase.js';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 2000;
+
+async function request(path, options = {}) {
+  const token = await getIdToken();
+  if (!token) {
+    throw new Error('Not authenticated');
+  }
+
+  const config = {
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...options.headers,
+    },
+    ...options,
+  };
+
+  let lastError;
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const res = await fetch(`${API_URL}${path}`, config);
+
+      if (res.status === 503) {
+        // Server/DB waking up — retry
+        lastError = new Error('Service unavailable — server is waking up');
+        lastError.status = 503;
+        lastError.isRetryable = true;
+        if (attempt < MAX_RETRIES) {
+          await new Promise(r => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+          continue;
+        }
+        throw lastError;
+      }
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        const err = new Error(body.error || `Request failed: ${res.status}`);
+        err.status = res.status;
+        err.details = body.details;
+        throw err;
+      }
+
+      if (res.status === 204) return null;
+      return res.json();
+    } catch (err) {
+      if (err.isRetryable && attempt < MAX_RETRIES) continue;
+      if (err.name === 'TypeError' && attempt < MAX_RETRIES) {
+        // Network error — could be cold start
+        lastError = err;
+        await new Promise(r => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
+// ─── Notes API ──────────────────────────────────────────────────
+
+export const notesApi = {
+  list(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return request(`/notes${query ? `?${query}` : ''}`);
+  },
+
+  get(id) {
+    return request(`/notes/${id}`);
+  },
+
+  create(data) {
+    return request('/notes', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  update(id, data) {
+    return request(`/notes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  delete(id) {
+    return request(`/notes/${id}`, { method: 'DELETE' });
+  },
+
+  backlinks(id) {
+    return request(`/notes/${id}/backlinks`);
+  },
+};
+
+// ─── Health API ─────────────────────────────────────────────────
+
+export const healthApi = {
+  async check() {
+    try {
+      const res = await fetch(`${API_URL}/health`);
+      return res.json();
+    } catch {
+      return { status: 'unreachable' };
+    }
+  },
+};

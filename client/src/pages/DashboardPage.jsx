@@ -1,0 +1,144 @@
+import { useState, useCallback, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import NoteEditor from '../components/editor/NoteEditor.jsx';
+import { LoadingState, EmptyState, ErrorState } from '../components/common/States.jsx';
+import { useNotes } from '../hooks/useNotes.js';
+import { notesApi } from '../services/api.js';
+import './dashboard.css';
+
+/**
+ * Dashboard page — notes list + editor.
+ */
+export default function DashboardPage() {
+  const { noteId } = useParams();
+  const navigate = useNavigate();
+  const { notes, loading, error, createNote, updateNote, deleteNote, fetchNotes } = useNotes();
+  const [activeNote, setActiveNote] = useState(null);
+  const [noteLoading, setNoteLoading] = useState(false);
+
+  // Load specific note when noteId changes
+  useEffect(() => {
+    if (noteId) {
+      setNoteLoading(true);
+      notesApi.get(noteId)
+        .then(note => setActiveNote(note))
+        .catch(err => {
+          console.error('Failed to load note:', err);
+          setActiveNote(null);
+        })
+        .finally(() => setNoteLoading(false));
+    } else {
+      setActiveNote(null);
+    }
+  }, [noteId]);
+
+  const handleCreateNote = useCallback(async () => {
+    try {
+      const note = await createNote({ title: 'Untitled', body: '' });
+      navigate(`/app/note/${note.id}`);
+    } catch (err) {
+      console.error('Failed to create note:', err);
+    }
+  }, [createNote, navigate]);
+
+  const handleSaveNote = useCallback(async (id, data) => {
+    await updateNote(id, data);
+  }, [updateNote]);
+
+  const handleDeleteNote = useCallback(async (id) => {
+    await deleteNote(id);
+    if (noteId === id) {
+      navigate('/app');
+    }
+  }, [deleteNote, noteId, navigate]);
+
+  const handleNavigateToNote = useCallback((title) => {
+    // Find note by title (case-insensitive)
+    const target = notes.find(
+      n => n.title?.toLowerCase() === title.toLowerCase()
+    );
+    if (target) {
+      navigate(`/app/note/${target.id}`);
+    }
+  }, [notes, navigate]);
+
+  return (
+    <div className="dashboard">
+      <div className="notes-list">
+        <div className="notes-list-header">
+          <h2>Notes</h2>
+          <button className="btn-create" onClick={handleCreateNote} aria-label="Create new note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+        </div>
+
+        {loading ? (
+          <LoadingState message="Loading notes..." />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => fetchNotes()} />
+        ) : notes.length === 0 ? (
+          <EmptyState
+            title="No notes yet"
+            message="Create your first note to get started."
+            action={
+              <button className="btn btn-solid create-first" onClick={handleCreateNote}>
+                Create note
+              </button>
+            }
+          />
+        ) : (
+          <div className="notes-items">
+            {notes.map(note => (
+              <button
+                key={note.id}
+                className={`note-item ${noteId === note.id ? 'note-item--active' : ''} ${note.isStub ? 'note-item--stub' : ''}`}
+                onClick={() => navigate(`/app/note/${note.id}`)}
+              >
+                <span className="note-item-title">{note.title || 'Untitled'}</span>
+                <div className="note-item-meta">
+                  {note.tags?.length > 0 && (
+                    <span className="note-item-tags">
+                      {note.tags.slice(0, 3).map(t => `#${t}`).join(' ')}
+                    </span>
+                  )}
+                  {note.isStub && <span className="stub-indicator">stub</span>}
+                </div>
+                <button
+                  className="note-item-delete"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (confirm('Delete this note?')) handleDeleteNote(note.id);
+                  }}
+                  aria-label={`Delete ${note.title}`}
+                >
+                  ×
+                </button>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="editor-area">
+        {noteLoading ? (
+          <LoadingState message="Loading note..." />
+        ) : activeNote ? (
+          <NoteEditor
+            note={activeNote}
+            allNotes={notes}
+            onSave={handleSaveNote}
+            onNavigate={handleNavigateToNote}
+          />
+        ) : (
+          <EmptyState
+            title="Select or create a note"
+            message="Choose a note from the sidebar or create a new one."
+          />
+        )}
+      </div>
+    </div>
+  );
+}

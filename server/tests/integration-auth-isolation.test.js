@@ -1,0 +1,140 @@
+/**
+ * Integration Test: Live Database Auth Isolation & Multi-user Security
+ *
+ * Verifies against a REAL Neo4j database instance:
+ * 1. User B cannot read User A's note by ID (returns 404 / Note not found).
+ * 2. User B cannot update User A's note (returns 404 / Note not found).
+ * 3. User B cannot delete User A's note (returns 404 / Note not found).
+ * 4. User B cannot inspect backlinks for User A's note.
+ * 5. User B listing notes does not see User A's notes.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { getSession, verifyConnection } from '../src/config/neo4j.js';
+import {
+  createNote,
+  getNote,
+  updateNote,
+  deleteNote,
+  listNotes,
+  getBacklinks,
+} from '../src/services/noteService.js';
+
+const isLiveDbConfigured = Boolean(process.env.TEST_NEO4J_URI);
+
+describe.skipIf(!isLiveDbConfigured)('Live Neo4j Auth Isolation (Multi-User)', { timeout: 15000 }, () => {
+  let isDbConnected = false;
+  const userAId = `test-user-a-${Date.now()}`;
+  const userBId = `test-user-b-${Date.now()}`;
+  let userANoteId = null;
+
+  beforeAll(async () => {
+    if (!isLiveDbConfigured) return;
+    isDbConnected = await verifyConnection();
+    if (!isDbConnected) {
+      console.warn('⚠️ Neo4j not connected. Integration auth tests require active database credentials in TEST_NEO4J_URI.');
+      return;
+    }
+
+    // Seed test users in Neo4j
+    const session = getSession('WRITE');
+    try {
+      await session.run(
+        `MERGE (a:User {id: $userAId}) SET a.email = 'userA@test.com'
+         MERGE (b:User {id: $userBId}) SET b.email = 'userB@test.com'`,
+        { userAId, userBId }
+      );
+    } finally {
+      await session.close();
+    }
+  });
+
+  afterAll(async () => {
+    if (!isDbConnected) return;
+
+    // Clean up test data
+    const session = getSession('WRITE');
+    try {
+      await session.run(
+        `MATCH (u:User) WHERE u.id IN [$userAId, $userBId]
+         OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
+         OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
+         DETACH DELETE n, u`,
+        { userAId, userBId }
+      );
+    } finally {
+      await session.close();
+    }
+  });
+
+  it('User A can create a private note with a link to [[Concept X]]', async () => {
+    if (!isDbConnected) {
+      console.log('Skipping test: No active Neo4j connection');
+      return;
+    }
+
+    const res = await createNote(userAId, {
+      title: 'User A Secret Strategy',
+      body: 'Contains sensitive details and links to [[Concept X]]. #confidential',
+    });
+
+    expect(res.error).toBeUndefined();
+    expect(res.note).toBeDefined();
+    expect(res.note.title).toBe('User A Secret Strategy');
+    userANoteId = res.note.id;
+  });
+
+  it('User B CANNOT read User A note by ID', async () => {
+    if (!isDbConnected) return;
+
+    const res = await getNote(userBId, userANoteId);
+    expect(res.status).toBe(404);
+    expect(res.error).toMatch(/not found/i);
+    expect(res.note).toBeUndefined();
+  });
+
+  it('User B CANNOT update User A note', async () => {
+    if (!isDbConnected) return;
+
+    const res = await updateNote(userBId, userANoteId, {
+      title: 'Hacked by User B',
+      body: 'Compromised content',
+    });
+
+    expect(res.status).toBe(404);
+    expect(res.error).toMatch(/not found/i);
+
+    // Verify User A's note is unchanged
+    const originalNote = await getNote(userAId, userANoteId);
+    expect(originalNote.note.title).toBe('User A Secret Strategy');
+  });
+
+  it('User B CANNOT delete User A note', async () => {
+    if (!isDbConnected) return;
+
+    const res = await deleteNote(userBId, userANoteId);
+    expect(res.status).toBe(404);
+    expect(res.error).toMatch(/not found/i);
+
+    // Verify note still exists for User A
+    const originalNote = await getNote(userAId, userANoteId);
+    expect(originalNote.note).toBeDefined();
+    expect(originalNote.note.id).toBe(userANoteId);
+  });
+
+  it('User B CANNOT see User A note in listNotes', async () => {
+    if (!isDbConnected) return;
+
+    const res = await listNotes(userBId);
+    expect(res.notes).toBeDefined();
+    const leaked = res.notes.find(n => n.id === userANoteId);
+    expect(leaked).toBeUndefined();
+  });
+
+  it('User B CANNOT see backlinks for User A note', async () => {
+    if (!isDbConnected) return;
+
+    const res = await getBacklinks(userBId, userANoteId);
+    expect(res.status).toBe(404);
+    expect(res.error).toMatch(/not found/i);
+  });
+});

@@ -1,0 +1,434 @@
+/**
+ * Note service — CRUD operations with link sync, tag sync, and stub lifecycle.
+ * All Cypher queries are scoped through (:User {id})-[:OWNS]->(n).
+ */
+import { v4 as uuidv4 } from 'uuid';
+import { getSession } from '../config/neo4j.js';
+import { parseNote, normalizeTitle } from '../utils/parser.js';
+import { diffLinks, diffTags } from './linkSyncService.js';
+
+/**
+ * Create a new note. If a stub with the same normalized title exists, promote it.
+ * In ONE transaction: upsert note, diff links, add/remove LINKS_TO, sync tags.
+ */
+export async function createNote(userId, { title, body }) {
+  const session = getSession('WRITE');
+  const tx = session.beginTransaction();
+
+  try {
+    const noteId = uuidv4();
+    const titleNorm = normalizeTitle(title);
+    const { links, tags } = parseNote(body || '');
+    const now = new Date().toISOString();
+
+    // Check if a stub exists with this normalized title for this user
+    const stubResult = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {titleNorm: $titleNorm, isStub: true})
+       RETURN n.id AS id`,
+      { userId, titleNorm }
+    );
+
+    let actualId = noteId;
+    if (stubResult.records.length > 0) {
+      // Promote the stub
+      actualId = stubResult.records[0].get('id');
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $id})
+         SET n.title = $title, n.titleNorm = $titleNorm, n.body = $body,
+             n.isStub = false, n.updatedAt = datetime($now)`,
+        { userId, id: actualId, title, titleNorm, body: body || '', now }
+      );
+    } else {
+      // Check uniqueness: no other note with same titleNorm for this user
+      const dupCheck = await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {titleNorm: $titleNorm})
+         RETURN n.id AS id LIMIT 1`,
+        { userId, titleNorm }
+      );
+      if (dupCheck.records.length > 0) {
+        await tx.rollback();
+        await session.close();
+        return { error: 'A note with this title already exists', status: 409 };
+      }
+
+      // Create the note and OWNS relationship
+      await tx.run(
+        `MATCH (u:User {id: $userId})
+         CREATE (n:Note {
+           id: $id, title: $title, titleNorm: $titleNorm,
+           body: $body, isStub: false,
+           createdAt: datetime($now), updatedAt: datetime($now)
+         })
+         CREATE (u)-[:OWNS]->(n)`,
+        { userId, id: actualId, title, titleNorm, body: body || '', now }
+      );
+    }
+
+    // Sync links: create LINKS_TO edges and stub notes for missing targets
+    await syncLinks(tx, userId, actualId, [], links);
+
+    // Sync tags
+    await syncTags(tx, userId, actualId, [], tags);
+
+    await tx.commit();
+
+    return {
+      note: {
+        id: actualId,
+        title,
+        titleNorm,
+        body: body || '',
+        isStub: false,
+        createdAt: now,
+        updatedAt: now,
+      },
+    };
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  } finally {
+    await session.close();
+  }
+}
+
+/**
+ * Get a single note by ID (must be owned by userId).
+ */
+export async function getNote(userId, noteId) {
+  const session = getSession('READ');
+  try {
+    const result = await session.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+       OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
+       OPTIONAL MATCH (n)-[:LINKS_TO]->(linked:Note)
+       WITH n, collect(DISTINCT t.name) AS tags,
+            collect(DISTINCT {id: linked.id, title: linked.title, isStub: linked.isStub}) AS links
+       RETURN n {
+         .id, .title, .titleNorm, .body, .isStub,
+         .createdAt, .updatedAt,
+         tags: tags,
+         links: links
+       } AS note`,
+      { userId, noteId }
+    );
+
+    if (result.records.length === 0) {
+      return { error: 'Note not found', status: 404 };
+    }
+
+    const note = result.records[0].get('note');
+    return { note: formatNote(note) };
+  } finally {
+    await session.close();
+  }
+}
+
+/**
+ * List all notes for a user (with pagination).
+ */
+export async function listNotes(userId, { limit = 50, offset = 0, includeStubs = false } = {}) {
+  const session = getSession('READ');
+  try {
+    const stubFilter = includeStubs ? '' : 'AND n.isStub = false';
+    const result = await session.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+       WHERE true ${stubFilter}
+       OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
+       WITH n, collect(DISTINCT t.name) AS tags
+       RETURN n { .id, .title, .titleNorm, .isStub, .createdAt, .updatedAt, tags: tags } AS note
+       ORDER BY n.updatedAt DESC
+       SKIP toInteger($offset) LIMIT toInteger($limit)`,
+      { userId, offset: parseInt(offset), limit: parseInt(limit) }
+    );
+
+    const notes = result.records.map(r => formatNote(r.get('note')));
+
+    // Get total count
+    const countResult = await session.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+       WHERE true ${stubFilter}
+       RETURN count(n) AS total`,
+      { userId }
+    );
+    const total = countResult.records[0]?.get('total')?.toNumber?.() ?? 0;
+
+    return { notes, total };
+  } finally {
+    await session.close();
+  }
+}
+
+/**
+ * Update a note. Reparse body, diff old vs new links/tags, sync in one transaction.
+ */
+export async function updateNote(userId, noteId, updates) {
+  const session = getSession('WRITE');
+  const tx = session.beginTransaction();
+
+  try {
+    // Fetch current note (must be owned by user)
+    const current = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+       OPTIONAL MATCH (n)-[:LINKS_TO]->(linked:Note)
+       OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
+       WITH n, collect(DISTINCT linked.titleNorm) AS oldLinks, collect(DISTINCT t.name) AS oldTags
+       RETURN n { .id, .title, .titleNorm, .body, .isStub } AS note,
+              oldLinks, oldTags`,
+      { userId, noteId }
+    );
+
+    if (current.records.length === 0) {
+      await tx.rollback();
+      await session.close();
+      return { error: 'Note not found', status: 404 };
+    }
+
+    const record = current.records[0];
+    const oldNote = record.get('note');
+    const oldLinks = record.get('oldLinks').filter(Boolean);
+    const oldTags = record.get('oldTags').filter(Boolean);
+
+    const newTitle = updates.title ?? oldNote.title;
+    const newBody = updates.body ?? oldNote.body;
+    const newTitleNorm = normalizeTitle(newTitle);
+    const now = new Date().toISOString();
+
+    // If title changed, check for uniqueness
+    if (newTitleNorm !== oldNote.titleNorm) {
+      const dupCheck = await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {titleNorm: $titleNorm})
+         WHERE n.id <> $noteId
+         RETURN n.id AS id LIMIT 1`,
+        { userId, titleNorm: newTitleNorm, noteId }
+      );
+      if (dupCheck.records.length > 0) {
+        await tx.rollback();
+        await session.close();
+        return { error: 'A note with this title already exists', status: 409 };
+      }
+    }
+
+    // Update the note
+    await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+       SET n.title = $title, n.titleNorm = $titleNorm,
+           n.body = $body, n.updatedAt = datetime($now)`,
+      { userId, noteId, title: newTitle, titleNorm: newTitleNorm, body: newBody, now }
+    );
+
+    // Parse new body for links and tags
+    const { links: newLinks, tags: newTags } = parseNote(newBody);
+
+    // Sync links (diff and update)
+    await syncLinks(tx, userId, noteId, oldLinks, newLinks);
+
+    // Sync tags (diff and update)
+    await syncTags(tx, userId, noteId, oldTags, newTags);
+
+    await tx.commit();
+
+    return {
+      note: {
+        id: noteId,
+        title: newTitle,
+        titleNorm: newTitleNorm,
+        body: newBody,
+        isStub: oldNote.isStub,
+        updatedAt: now,
+      },
+    };
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  } finally {
+    await session.close();
+  }
+}
+
+/**
+ * Delete a note. Also cleans up orphaned stubs.
+ */
+export async function deleteNote(userId, noteId) {
+  const session = getSession('WRITE');
+  const tx = session.beginTransaction();
+
+  try {
+    // Verify ownership
+    const check = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+       RETURN n.id AS id`,
+      { userId, noteId }
+    );
+
+    if (check.records.length === 0) {
+      await tx.rollback();
+      await session.close();
+      return { error: 'Note not found', status: 404 };
+    }
+
+    // Find stubs that this note links to (for cleanup after deletion)
+    const stubTargets = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})-[:LINKS_TO]->(target:Note {isStub: true})
+       RETURN target.id AS id, target.titleNorm AS titleNorm`,
+      { userId, noteId }
+    );
+
+    // Delete the note and all its relationships
+    await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+       DETACH DELETE n`,
+      { userId, noteId }
+    );
+
+    // Clean up orphaned stubs: if a stub has no more incoming LINKS_TO and is still empty
+    for (const record of stubTargets.records) {
+      const stubId = record.get('id');
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(stub:Note {id: $stubId, isStub: true})
+         WHERE NOT exists { (stub)<-[:LINKS_TO]-() }
+               AND (stub.body IS NULL OR stub.body = '')
+         DETACH DELETE stub`,
+        { userId, stubId }
+      );
+    }
+
+    await tx.commit();
+    return { success: true };
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  } finally {
+    await session.close();
+  }
+}
+
+/**
+ * Get backlinks for a note (notes that link TO this note).
+ */
+export async function getBacklinks(userId, noteId) {
+  const session = getSession('READ');
+  try {
+    // Verify ownership
+    const check = await session.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+       RETURN n.id AS id`,
+      { userId, noteId }
+    );
+    if (check.records.length === 0) {
+      return { error: 'Note not found', status: 404 };
+    }
+
+    const result = await session.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(source:Note)-[:LINKS_TO]->(n:Note {id: $noteId})
+       RETURN source { .id, .title, .isStub, .updatedAt } AS note
+       ORDER BY source.updatedAt DESC`,
+      { userId, noteId }
+    );
+
+    const backlinks = result.records.map(r => formatNote(r.get('note')));
+    return { backlinks };
+  } finally {
+    await session.close();
+  }
+}
+
+// ─── Internal helpers ─────────────────────────────────────────────
+
+/**
+ * Sync LINKS_TO edges. Creates stubs for missing targets.
+ * Works within an existing transaction.
+ */
+async function syncLinks(tx, userId, noteId, oldLinks, newLinks) {
+  const { toAdd, toRemove } = diffLinks(oldLinks, newLinks);
+
+  // Remove old links
+  if (toRemove.length > 0) {
+    await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(source:Note {id: $noteId})-[r:LINKS_TO]->(target:Note)
+       WHERE target.titleNorm IN $toRemove
+       DELETE r`,
+      { userId, noteId, toRemove }
+    );
+
+    // Clean up stubs that lost their last incoming link
+    for (const titleNorm of toRemove) {
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(stub:Note {titleNorm: $titleNorm, isStub: true})
+         WHERE NOT exists { (stub)<-[:LINKS_TO]-() }
+               AND (stub.body IS NULL OR stub.body = '')
+         DETACH DELETE stub`,
+        { userId, titleNorm }
+      );
+    }
+  }
+
+  // Add new links (create stubs for missing targets)
+  if (toAdd.length > 0) {
+    for (const titleNorm of toAdd) {
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(source:Note {id: $sourceId})
+         MERGE (u)-[:OWNS]->(target:Note {titleNorm: $titleNorm})
+           ON CREATE SET target.id = $newId, target.title = $titleNorm,
+                         target.body = '', target.isStub = true,
+                         target.createdAt = datetime(), target.updatedAt = datetime()
+         MERGE (source)-[:LINKS_TO]->(target)`,
+        { userId, sourceId: noteId, titleNorm, newId: uuidv4() }
+      );
+    }
+  }
+}
+
+/**
+ * Sync TAGGED edges. Creates tag nodes if needed (scoped by ownerId).
+ */
+async function syncTags(tx, userId, noteId, oldTags, newTags) {
+  const { toAdd, toRemove } = diffTags(oldTags, newTags);
+
+  // Remove old tags
+  if (toRemove.length > 0) {
+    await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})-[r:TAGGED]->(t:Tag)
+       WHERE t.name IN $toRemove AND t.ownerId = $userId
+       DELETE r`,
+      { userId, noteId, toRemove }
+    );
+
+    // Clean up orphaned tag nodes (no notes tagged with them)
+    await tx.run(
+      `MATCH (t:Tag {ownerId: $userId})
+       WHERE t.name IN $toRemove AND NOT exists { ()-[:TAGGED]->(t) }
+       DELETE t`,
+      { userId, toRemove }
+    );
+  }
+
+  // Add new tags
+  if (toAdd.length > 0) {
+    for (const tagName of toAdd) {
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+         MERGE (t:Tag {name: $tagName, ownerId: $userId})
+         MERGE (n)-[:TAGGED]->(t)`,
+        { userId, noteId, tagName }
+      );
+    }
+  }
+}
+
+/**
+ * Format a Neo4j note record to a plain object.
+ */
+function formatNote(raw) {
+  if (!raw) return null;
+  return {
+    id: raw.id,
+    title: raw.title,
+    titleNorm: raw.titleNorm,
+    body: raw.body,
+    isStub: raw.isStub ?? false,
+    createdAt: raw.createdAt?.toString?.() ?? raw.createdAt,
+    updatedAt: raw.updatedAt?.toString?.() ?? raw.updatedAt,
+    tags: raw.tags ?? [],
+    links: raw.links ?? [],
+  };
+}
