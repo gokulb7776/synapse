@@ -47,3 +47,9 @@ Edges in `/graph` are retrieved with `WHERE source.id IN $nodeIds AND target.id 
 
 ## D16: Cypher Query State Preservation for Phase 3
 The backend returns the exact normalized Cypher query string used for each graph execution, which the frontend preserves in component state and attaches to `window.__KG_ACTIVE_CYPHER__` for instant access by the upcoming Phase 3 Query Inspector.
+
+## D17: Graph Depth Validation: HTTP 400 Bad Request
+The `/graph` endpoint enforces explicit validation on the `depth` query parameter.
+- If `depth` is omitted, it defaults to `2`.
+- If `depth` is specified and is not an integer between 1 and 5 (such as `'abc'`, `0`, `-1`, `10`, or Cypher injection strings), the server rejects the request with HTTP 400 Bad Request: `{ "error": "Depth must be an integer between 1 and 5" }`.
+- **Rationale**: Strict fail-fast validation prevents silent client-side divergence or masked errors in frontend controls (e.g. out-of-range slider values) while providing robust defense against malformed inputs.

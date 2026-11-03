@@ -105,4 +105,25 @@ describe('Stub lifecycle logic', () => {
       // not re-resolved by title. Renaming target doesn't break existing edges.
     });
   });
+
+  describe('Stub title original casing preservation', () => {
+    it('parseNote captures original casing trimmed in linkTitles while lowercasing links for matching', () => {
+      const { links, linkTitles } = parseNote('See [[   Advanced Quantum Computing   ]] and [[Neural Networks]]');
+      expect(links).toEqual(['advanced quantum computing', 'neural networks']);
+      expect(linkTitles['advanced quantum computing']).toBe('Advanced Quantum Computing');
+      expect(linkTitles['neural networks']).toBe('Neural Networks');
+    });
+
+    it('preserves first mentioned casing when duplicate links appear with different cases', () => {
+      const { links, linkTitles } = parseNote('First [[Special Algorithm]] then [[special algorithm]] and [[SPECIAL ALGORITHM]]');
+      expect(links).toEqual(['special algorithm']);
+      expect(linkTitles['special algorithm']).toBe('Special Algorithm');
+    });
+
+    it('strips alias when extracting title casing from [[Target|display]]', () => {
+      const { links, linkTitles } = parseNote('Check [[Distributed Consensus|Paxos]]');
+      expect(links).toEqual(['distributed consensus']);
+      expect(linkTitles['distributed consensus']).toBe('Distributed Consensus');
+    });
+  });
 });

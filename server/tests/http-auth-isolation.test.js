@@ -26,6 +26,10 @@ vi.mock('../src/config/firebase.js', () => ({
       if (token === 'valid-token-user-b') {
         return { uid: 'http-test-user-b', email: 'userb@example.com' };
       }
+      if (token && token.startsWith('token-for-')) {
+        const uid = token.replace('token-for-', '');
+        return { uid, email: `${uid}@example.com` };
+      }
       throw new Error('Invalid or expired token');
     }),
   },
@@ -81,10 +85,10 @@ describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Data
     const session = getSession('WRITE');
     try {
       await session.run(
-        `MATCH (u:User) WHERE u.id IN ['http-test-user-a', 'http-test-user-b']
+        `MATCH (u:User) WHERE u.id IN ['http-test-user-a', 'http-test-user-b'] OR u.id STARTS WITH 'test-upsert-' OR u.id STARTS WITH 'test-user-a-bulk-' OR u.id STARTS WITH 'test-user-b-bulk-'
          OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
-         OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
-         DETACH DELETE n, u`
+         OPTIONAL MATCH (t:Tag {ownerId: u.id})
+         DETACH DELETE n, t, u`
       );
     } finally {
       await session.close();
@@ -219,5 +223,87 @@ describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Data
 
     expect(putRes.status).toBe(200);
     expect(putRes.body.seeded).toBe(false);
+  });
+
+  it('auth middleware upserts User with MERGE on id (seed note first, then first login sets email with 1 User node)', async () => {
+    const { createNote } = await import('../src/services/noteService.js');
+    const uidX = `test-upsert-${Date.now()}`;
+
+    // 1. Seed a note directly for uidX without prior User login / email
+    const seededNote = await createNote(uidX, {
+      title: 'Seeded Note Before First Login',
+      body: 'Note body created prior to user authentication',
+    });
+    expect(seededNote.note).toBeDefined();
+
+    // 2. Simulate first login by uidX via HTTP request with auth token carrying email
+    const res = await request(app)
+      .get('/notes')
+      .set('Authorization', `Bearer token-for-${uidX}`);
+
+    expect(res.status).toBe(200);
+
+    // 3. Verify exactly one User node exists in Neo4j with the login email
+    const session = getSession('READ');
+    try {
+      const q = await session.run(
+        `MATCH (u:User {id: $uidX})
+         RETURN count(u) AS userCount, u.email AS email`,
+        { uidX }
+      );
+      expect(q.records.length).toBe(1);
+      expect(q.records[0].get('userCount').toNumber()).toBe(1);
+      expect(q.records[0].get('email')).toBe(`${uidX}@example.com`);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it('user B owns 50 notes and user A calls GET /graph and GET /tags and receives strictly isolated counts', async () => {
+    const { createNote } = await import('../src/services/noteService.js');
+    const bulkUserA = `test-user-a-bulk-${Date.now()}`;
+    const bulkUserB = `test-user-b-bulk-${Date.now()}`;
+
+    // User A owns 2 notes with #tagA
+    const noteA1 = await createNote(bulkUserA, {
+      title: 'User A Knowledge 1',
+      body: 'Contains #tagA and links to [[User A Knowledge 2]]',
+    });
+    const noteA2 = await createNote(bulkUserA, {
+      title: 'User A Knowledge 2',
+      body: 'Contains #tagA as well',
+    });
+    expect(noteA1.note).toBeDefined();
+    expect(noteA2.note).toBeDefined();
+
+    // User B owns 50 notes with #tagB and internal links
+    for (let i = 1; i <= 50; i++) {
+      const nextI = (i % 50) + 1;
+      await createNote(bulkUserB, {
+        title: `User B Bulk Note ${i}`,
+        body: `Note ${i} content tagged with #tagB linking to [[User B Bulk Note ${nextI}]]`,
+      });
+    }
+
+    // User A calls GET /graph
+    const graphRes = await request(app)
+      .get('/graph')
+      .set('Authorization', `Bearer token-for-${bulkUserA}`);
+
+    expect(graphRes.status).toBe(200);
+    expect(graphRes.body.nodes).toHaveLength(2);
+    expect(graphRes.body.edges).toHaveLength(1);
+    const returnedIds = new Set(graphRes.body.nodes.map(n => n.id));
+    expect(returnedIds.has(noteA1.note.id)).toBe(true);
+    expect(returnedIds.has(noteA2.note.id)).toBe(true);
+    expect(graphRes.body.truncated).toBe(false);
+
+    // User A calls GET /tags
+    const tagsRes = await request(app)
+      .get('/tags')
+      .set('Authorization', `Bearer token-for-${bulkUserA}`);
+
+    expect(tagsRes.status).toBe(200);
+    expect(tagsRes.body).toEqual([{ name: 'taga', count: 2 }]);
   });
 });

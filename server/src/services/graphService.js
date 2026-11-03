@@ -31,14 +31,15 @@ export async function getGraphData(userId, options = {}) {
     const includeOrphans = orphans === true || orphans === 'true' || orphans === undefined;
     const maxNodes = Math.max(1, Math.min(500, parseInt(limit, 10) || 300));
 
-    // Strictly parse and clamp depth to an integer between 1 and 5 to prevent injection
-    let parsedDepth = parseInt(depth, 10);
-    if (isNaN(parsedDepth) || parsedDepth < 1) {
-      parsedDepth = 2;
-    } else if (parsedDepth > 5) {
-      parsedDepth = 5;
+    // Validate depth: default to 2 if omitted, return 400 if invalid/out-of-range
+    let safeDepth = 2;
+    if (depth !== undefined && depth !== null && depth !== '') {
+      const num = Number(depth);
+      if (!Number.isInteger(num) || num < 1 || num > 5) {
+        return { error: 'Depth must be an integer between 1 and 5', status: 400 };
+      }
+      safeDepth = num;
     }
-    const safeDepth = parsedDepth;
 
     // If center is specified, verify ownership first
     if (center) {

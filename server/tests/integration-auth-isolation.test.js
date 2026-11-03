@@ -51,14 +51,14 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Auth Isolation (Multi-User)', {
   afterAll(async () => {
     if (!isDbConnected) return;
 
-    // Clean up test data
+    // Clean up test data completely
     const session = getSession('WRITE');
     try {
       await session.run(
         `MATCH (u:User) WHERE u.id IN [$userAId, $userBId]
          OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
-         OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
-         DETACH DELETE n, u`,
+         OPTIONAL MATCH (t:Tag {ownerId: u.id})
+         DETACH DELETE n, t, u`,
         { userAId, userBId }
       );
     } finally {
@@ -200,5 +200,32 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Auth Isolation (Multi-User)', {
     const res = await getBacklinks(userBId, userANoteId);
     expect(res.status).toBe(404);
     expect(res.error).toMatch(/not found/i);
+  });
+
+  it('Stub creation preserves original casing from the first link (trimmed) with lowercase titleNorm', async () => {
+    if (!isDbConnected) return;
+
+    // Create note linking to a non-existent target with mixed casing and padding whitespace
+    const parent = await createNote(userAId, {
+      title: 'Note Linking to New Stub',
+      body: 'Investigating [[  Quantum Supremacy Benchmarks  ]] in depth.',
+    });
+    expect(parent.error).toBeUndefined();
+
+    const session = getSession('READ');
+    try {
+      const q = await session.run(
+        `MATCH (u:User {id: $userAId})-[:OWNS]->(stub:Note {titleNorm: 'quantum supremacy benchmarks'})
+         RETURN stub.title AS title, stub.titleNorm AS titleNorm, stub.isStub AS isStub`,
+        { userAId }
+      );
+      expect(q.records.length).toBe(1);
+      const stub = q.records[0];
+      expect(stub.get('title')).toBe('Quantum Supremacy Benchmarks'); // original casing preserved and trimmed
+      expect(stub.get('titleNorm')).toBe('quantum supremacy benchmarks'); // lowercased for matching
+      expect(stub.get('isStub')).toBe(true);
+    } finally {
+      await session.close();
+    }
   });
 });

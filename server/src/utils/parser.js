@@ -55,7 +55,7 @@ export function rewriteWikiLinks(body, oldTitle, newTitle) {
 
 export function parseNote(body) {
   if (!body || typeof body !== 'string') {
-    return { links: [], tags: [] };
+    return { links: [], tags: [], linkTitles: {} };
   }
 
   // Step 1: Strip fenced code blocks (``` ... ```)
@@ -66,25 +66,27 @@ export function parseNote(body) {
   // Handle both single and multiple backticks for inline code
   cleaned = cleaned.replace(/`{1,2}[^`]*`{1,2}/g, '');
 
-  // Step 3: Extract [[wiki links]]
-  const links = extractLinks(cleaned);
+  // Step 3: Extract [[wiki links]] with casing
+  const { links, linkTitles } = extractLinks(cleaned);
 
   // Step 4: Extract #tags
   const tags = extractTags(cleaned);
 
-  return { links, tags };
+  return { links, tags, linkTitles };
 }
 
 /**
  * Extract unique wiki links from cleaned text.
  * Handles [[Title]] and [[Title|alias]] syntax.
+ * Preserves the original casing from the first link that mentions the target.
  * @param {string} text - Text with code blocks already removed
- * @returns {string[]}
+ * @returns {{ links: string[], linkTitles: Record<string, string> }}
  */
 function extractLinks(text) {
   const linkRegex = /\[\[([^\]]+?)\]\]/g;
   const seen = new Set();
   const links = [];
+  const linkTitles = {};
   let match;
 
   while ((match = linkRegex.exec(text)) !== null) {
@@ -107,10 +109,11 @@ function extractLinks(text) {
     if (!seen.has(normalized)) {
       seen.add(normalized);
       links.push(normalized);
+      linkTitles[normalized] = target; // first mentioned casing (trimmed)
     }
   }
 
-  return links;
+  return { links, linkTitles };
 }
 
 /**

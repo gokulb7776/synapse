@@ -36,8 +36,8 @@ const isLiveDbConfigured = Boolean(process.env.TEST_NEO4J_URI);
 
 describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration', { timeout: 15000 }, () => {
   let isDbConnected = false;
-  const userAId = `graph-user-a-${Date.now()}`;
-  const userBId = `graph-user-b-${Date.now()}`;
+  const userAId = 'graph-user-a';
+  const userBId = 'graph-user-b';
 
   let noteAlphaId, noteBetaId, noteGammaId, noteOrphanId;
 
@@ -93,9 +93,9 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
     const session = getSession('WRITE');
     try {
       await session.run(
-        `MATCH (u:User) WHERE u.id IN [$userAId, $userBId]
+        `MATCH (u:User) WHERE u.id IN [$userAId, $userBId] OR u.id STARTS WITH 'test-seed-survive-' OR u.id STARTS WITH 'test-dup-edges-'
          OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
-         OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
+         OPTIONAL MATCH (t:Tag {ownerId: u.id})
          DETACH DELETE n, t, u`,
         { userAId, userBId }
       );
@@ -221,25 +221,36 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
     expect(res.edges.length).toBe(0);
   });
 
-  it('depth sanitization protects against Cypher injection and non-integer inputs', async () => {
+  it('depth validation rejects Cypher injection, non-integer, and out-of-range inputs with status 400', async () => {
     const { getGraphData } = await import('../src/services/graphService.js');
     const { getNote } = await import('../src/services/noteService.js');
 
-    // Attempt injection in depth parameter
+    // Attempt injection in depth parameter -> rejected with status 400
     const injectionAttempt = '1;MATCH (n) DETACH DELETE n';
     const res = await getGraphData(userAId, { center: noteAlphaId, depth: injectionAttempt });
-    expect(res.nodes).toBeDefined();
-    expect(res.nodes.length).toBeGreaterThan(0);
+    expect(res.status).toBe(400);
+    expect(res.error).toMatch(/depth must be an integer between 1 and 5/i);
 
     // Verify notes were NOT deleted by the injection attempt
     const verifyNote = await getNote(userAId, noteAlphaId);
     expect(verifyNote.note).toBeDefined();
     expect(verifyNote.note.id).toBe(noteAlphaId);
 
-    // Non-numeric depth defaults safely
+    // Non-numeric depth -> rejected with status 400
     const resAbc = await getGraphData(userAId, { center: noteAlphaId, depth: 'abc' });
-    expect(resAbc.nodes).toBeDefined();
-    expect(resAbc.nodes.length).toBeGreaterThan(0);
+    expect(resAbc.status).toBe(400);
+    expect(resAbc.error).toMatch(/depth must be an integer between 1 and 5/i);
+
+    // Out-of-bounds depth -> rejected with status 400
+    const resZero = await getGraphData(userAId, { center: noteAlphaId, depth: 0 });
+    expect(resZero.status).toBe(400);
+    const resOutOfBound = await getGraphData(userAId, { center: noteAlphaId, depth: 10 });
+    expect(resOutOfBound.status).toBe(400);
+
+    // Valid depth succeeds
+    const resValid = await getGraphData(userAId, { center: noteAlphaId, depth: 2 });
+    expect(resValid.status).toBeUndefined();
+    expect(resValid.nodes).toBeDefined();
   });
 
   it('never returns an edge whose source or target is not in the returned nodes (including when truncated)', async () => {
@@ -296,46 +307,47 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
     const { createNote, getNote } = await import('../src/services/noteService.js');
 
     const testSeedUserId = `test-seed-survive-${Date.now()}`;
-
-    // Create a regular user note without seeded flag
-    const userNote = await createNote(testSeedUserId, {
-      title: 'User Personal Grocery List',
-      body: 'Do not delete this personal note #personal',
-      seeded: false,
-    });
-    expect(userNote.note).toBeDefined();
-
-    // 1. Refuse to seed without force
-    await expect(seedDemo({ userId: testSeedUserId, force: false })).rejects.toThrow(/refusing to seed/i);
-
-    // 2. Seeding with force: true succeeds
-    const seedResult = await seedDemo({ userId: testSeedUserId, force: true });
-    expect(seedResult.totalNotes).toBeGreaterThan(100);
-
-    // 3. Verify user's non-seeded note survived the reseed!
-    const survived = await getNote(testSeedUserId, userNote.note.id);
-    expect(survived.note).toBeDefined();
-    expect(survived.note.title).toBe('User Personal Grocery List');
-    expect(survived.note.body).toContain('Do not delete this personal note');
-
-    // 4. Reseed again with force: true -> non-seeded note still survives!
-    await seedDemo({ userId: testSeedUserId, force: true });
-    const survivedAgain = await getNote(testSeedUserId, userNote.note.id);
-    expect(survivedAgain.note).toBeDefined();
-    expect(survivedAgain.note.title).toBe('User Personal Grocery List');
-
-    // Clean up test user
-    const session = getSession('WRITE');
     try {
-      await session.run(
-        `MATCH (u:User {id: $userId})
-         OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
-         OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
-         DETACH DELETE n, t, u`,
-        { userId: testSeedUserId }
-      );
+      // Create a regular user note without seeded flag
+      const userNote = await createNote(testSeedUserId, {
+        title: 'User Personal Grocery List',
+        body: 'Do not delete this personal note #personal',
+        seeded: false,
+      });
+      expect(userNote.note).toBeDefined();
+
+      // 1. Refuse to seed without force
+      await expect(seedDemo({ userId: testSeedUserId, force: false })).rejects.toThrow(/refusing to seed/i);
+
+      // 2. Seeding with force: true succeeds
+      const seedResult = await seedDemo({ userId: testSeedUserId, force: true });
+      expect(seedResult.totalNotes).toBeGreaterThan(100);
+
+      // 3. Verify user's non-seeded note survived the reseed!
+      const survived = await getNote(testSeedUserId, userNote.note.id);
+      expect(survived.note).toBeDefined();
+      expect(survived.note.title).toBe('User Personal Grocery List');
+      expect(survived.note.body).toContain('Do not delete this personal note');
+
+      // 4. Reseed again with force: true -> non-seeded note still survives!
+      await seedDemo({ userId: testSeedUserId, force: true });
+      const survivedAgain = await getNote(testSeedUserId, userNote.note.id);
+      expect(survivedAgain.note).toBeDefined();
+      expect(survivedAgain.note.title).toBe('User Personal Grocery List');
     } finally {
-      await session.close();
+      // Clean up test user
+      const session = getSession('WRITE');
+      try {
+        await session.run(
+          `MATCH (u:User {id: $userId})
+           OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
+           OPTIONAL MATCH (t:Tag {ownerId: u.id})
+           DETACH DELETE n, t, u`,
+          { userId: testSeedUserId }
+        );
+      } finally {
+        await session.close();
+      }
     }
   });
 

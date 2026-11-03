@@ -18,7 +18,7 @@ export async function createNote(userId, { title, body, seeded = false }) {
   try {
     const noteId = uuidv4();
     const titleNorm = normalizeTitle(title);
-    const { links, tags } = parseNote(body || '');
+    const { links, tags, linkTitles } = parseNote(body || '');
     const now = new Date().toISOString();
     const isSeeded = Boolean(seeded);
 
@@ -67,7 +67,7 @@ export async function createNote(userId, { title, body, seeded = false }) {
     }
 
     // Sync links: create LINKS_TO edges and stub notes for missing targets
-    await syncLinks(tx, userId, actualId, [], links, isSeeded);
+    await syncLinks(tx, userId, actualId, [], links, isSeeded, linkTitles);
 
     // Sync tags
     await syncTags(tx, userId, actualId, [], tags, isSeeded);
@@ -243,10 +243,10 @@ export async function updateNote(userId, noteId, updates) {
     );
 
     // Parse new body for links and tags
-    const { links: newLinks, tags: newTags } = parseNote(newBody);
+    const { links: newLinks, tags: newTags, linkTitles } = parseNote(newBody);
 
     // Sync links (diff and update)
-    await syncLinks(tx, userId, noteId, oldLinks, newLinks);
+    await syncLinks(tx, userId, noteId, oldLinks, newLinks, Boolean(oldNote.seeded), linkTitles);
 
     // Sync tags (diff and update)
     await syncTags(tx, userId, noteId, oldTags, newTags);
@@ -376,7 +376,7 @@ export async function getBacklinks(userId, noteId) {
  * Sync LINKS_TO edges. Creates stubs for missing targets.
  * Works within an existing transaction.
  */
-async function syncLinks(tx, userId, noteId, oldLinks, newLinks, seeded = false) {
+async function syncLinks(tx, userId, noteId, oldLinks, newLinks, seeded = false, linkTitles = {}) {
   const { toAdd, toRemove } = diffLinks(oldLinks, newLinks);
   const isSeeded = Boolean(seeded);
 
@@ -401,18 +401,19 @@ async function syncLinks(tx, userId, noteId, oldLinks, newLinks, seeded = false)
     }
   }
 
-  // Add new links (create stubs for missing targets)
+  // Add new links (create stubs for missing targets, storing original casing from the first link)
   if (toAdd.length > 0) {
     for (const titleNorm of toAdd) {
+      const originalTitle = (linkTitles && linkTitles[titleNorm]) ? linkTitles[titleNorm] : titleNorm;
       await tx.run(
         `MATCH (u:User {id: $userId})-[:OWNS]->(source:Note {id: $sourceId})
          MERGE (u)-[:OWNS]->(target:Note {titleNorm: $titleNorm})
-           ON CREATE SET target.id = $newId, target.title = $titleNorm,
+           ON CREATE SET target.id = $newId, target.title = $title,
                          target.body = '', target.isStub = true,
                          target.seeded = $isSeeded,
                          target.createdAt = datetime(), target.updatedAt = datetime()
          MERGE (source)-[:LINKS_TO]->(target)`,
-        { userId, sourceId: noteId, titleNorm, newId: uuidv4(), isSeeded }
+        { userId, sourceId: noteId, titleNorm, title: originalTitle, newId: uuidv4(), isSeeded }
       );
     }
   }
