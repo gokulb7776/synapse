@@ -100,6 +100,53 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Auth Isolation (Multi-User)', {
     expect(fetched.note.tags).toEqual([]);
   });
 
+  it('Rename scenario: renaming target rewrites referring note and preserves edge upon subsequent edit', async () => {
+    if (!isDbConnected) return;
+
+    // 1. Create Note A with [[Initial Target]]
+    const noteA = await createNote(userAId, {
+      title: 'Referencing Note A',
+      body: 'I reference [[Initial Target]] in my body.',
+    });
+    expect(noteA.error).toBeUndefined();
+
+    // 2. Promote or create Target note
+    const targetNote = await createNote(userAId, {
+      title: 'Initial Target',
+      body: 'Body of the target note.',
+    });
+    expect(targetNote.error).toBeUndefined();
+    const targetId = targetNote.note.id;
+
+    // 3. Rename Target to "Initial Target Renamed"
+    const renameRes = await updateNote(userAId, targetId, {
+      title: 'Initial Target Renamed',
+    });
+    expect(renameRes.error).toBeUndefined();
+
+    // 4. Verify Note A body was rewritten to [[Initial Target Renamed]]
+    const fetchedA = await getNote(userAId, noteA.note.id);
+    expect(fetchedA.note.body).toContain('[[Initial Target Renamed]]');
+
+    // 5. Subsequent edit to Note A
+    const editARes = await updateNote(userAId, noteA.note.id, {
+      body: fetchedA.note.body + ' And some additional notes.',
+    });
+    expect(editARes.error).toBeUndefined();
+
+    // 6. Verify edge still points to targetId and NO stub for "initial target" was created
+    const refreshedA = await getNote(userAId, noteA.note.id);
+    const linkedIds = refreshedA.note.links.map(l => l.id);
+    expect(linkedIds).toContain(targetId);
+
+    const checkStub = await getSession('READ').run(
+      `MATCH (u:User {id: $userAId})-[:OWNS]->(n:Note {titleNorm: 'initial target'})
+       RETURN n.id AS id`,
+      { userAId }
+    );
+    expect(checkStub.records.length).toBe(0);
+  });
+
   it('User B CANNOT read User A note by ID', async () => {
     if (!isDbConnected) return;
 

@@ -14,12 +14,45 @@ export function normalizeTitle(title) {
 }
 
 /**
- * Parse a markdown body to extract [[wiki links]] and #tags.
- * Ignores content inside fenced code blocks and inline code.
+ * Rewrite occurrences of [[Old Title]] and [[Old Title|alias]] to [[New Title]].
+ * Preserves aliases, respects case-insensitivity on the target title, and
+ * ignores matches inside fenced code blocks or inline code.
  *
- * @param {string} body - The markdown body text
- * @returns {{ links: string[], tags: string[] }}
+ * @param {string} body - Markdown content
+ * @param {string} oldTitle - Title to replace
+ * @param {string} newTitle - Replacement title
+ * @returns {string} - Updated markdown content
  */
+export function rewriteWikiLinks(body, oldTitle, newTitle) {
+  if (!body || typeof body !== 'string' || !oldTitle || !newTitle) {
+    return body || '';
+  }
+
+  const oldTitleNorm = normalizeTitle(oldTitle);
+
+  // Match fenced code blocks, inline code, or [[links]]
+  const pattern = /(```[\s\S]*?```|`[^`\n]*`|\[\[([^\]]+?)\]\])/g;
+
+  return body.replace(pattern, (match, _p1, linkContent) => {
+    // Leave fenced code and inline code untouched
+    if (match.startsWith('`')) {
+      return match;
+    }
+
+    if (linkContent) {
+      const pipeIndex = linkContent.indexOf('|');
+      const target = (pipeIndex !== -1 ? linkContent.substring(0, pipeIndex) : linkContent).trim();
+      const alias = pipeIndex !== -1 ? linkContent.substring(pipeIndex + 1) : null;
+
+      if (normalizeTitle(target) === oldTitleNorm) {
+        return alias !== null ? `[[${newTitle}|${alias}]]` : `[[${newTitle}]]`;
+      }
+    }
+
+    return match;
+  });
+}
+
 export function parseNote(body) {
   if (!body || typeof body !== 'string') {
     return { links: [], tags: [] };

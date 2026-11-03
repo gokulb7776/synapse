@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseNote, normalizeTitle } from '../src/utils/parser.js';
+import { parseNote, normalizeTitle, rewriteWikiLinks } from '../src/utils/parser.js';
 
 // ─── normalizeTitle ──────────────────────────────────────────────
 
@@ -310,5 +310,42 @@ describe('parseNote — edge cases', () => {
     const { links, tags } = parseNote(body);
     expect(links).toEqual(['link']);
     expect(tags).toEqual(['tag']);
+  });
+});
+
+// ─── rewriteWikiLinks ────────────────────────────────────────────
+
+describe('rewriteWikiLinks', () => {
+  it('rewrites single [[Old Title]] to [[New Title]]', () => {
+    const res = rewriteWikiLinks('See [[Target]] for details', 'Target', 'Target Renamed');
+    expect(res).toBe('See [[Target Renamed]] for details');
+  });
+
+  it('rewrites case-insensitively and with trimmed spacing', () => {
+    const res = rewriteWikiLinks('See [[ target ]] here', 'Target', 'Target Renamed');
+    expect(res).toBe('See [[Target Renamed]] here');
+  });
+
+  it('preserves pipe alias when rewriting link', () => {
+    const res = rewriteWikiLinks('Read [[Target|my custom label]]', 'Target', 'Target Renamed');
+    expect(res).toBe('Read [[Target Renamed|my custom label]]');
+  });
+
+  it('does NOT rewrite inside fenced code blocks', () => {
+    const body = '```\n[[Target]]\n```\nOutside [[Target]]';
+    const res = rewriteWikiLinks(body, 'Target', 'Target Renamed');
+    expect(res).toBe('```\n[[Target]]\n```\nOutside [[Target Renamed]]');
+  });
+
+  it('does NOT rewrite inside inline code', () => {
+    const body = 'Use `[[Target]]` syntax, but see [[Target]]';
+    const res = rewriteWikiLinks(body, 'Target', 'Target Renamed');
+    expect(res).toBe('Use `[[Target]]` syntax, but see [[Target Renamed]]');
+  });
+
+  it('does not affect unrelated links', () => {
+    const body = 'Links: [[Unrelated]] and [[Target]]';
+    const res = rewriteWikiLinks(body, 'Target', 'Target Renamed');
+    expect(res).toBe('Links: [[Unrelated]] and [[Target Renamed]]');
   });
 });

@@ -4,7 +4,7 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { getSession } from '../config/neo4j.js';
-import { parseNote, normalizeTitle } from '../utils/parser.js';
+import { parseNote, normalizeTitle, rewriteWikiLinks } from '../utils/parser.js';
 import { diffLinks, diffTags } from './linkSyncService.js';
 
 /**
@@ -196,7 +196,7 @@ export async function updateNote(userId, noteId, updates) {
     const newTitleNorm = normalizeTitle(newTitle);
     const now = new Date().toISOString();
 
-    // If title changed, check for uniqueness
+    // If title changed, check for uniqueness and cascade rename to backlinking notes
     if (newTitleNorm !== oldNote.titleNorm) {
       const dupCheck = await tx.run(
         `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {titleNorm: $titleNorm})
@@ -208,6 +208,26 @@ export async function updateNote(userId, noteId, updates) {
         await tx.rollback();
         await session.close();
         return { error: 'A note with this title already exists', status: 409 };
+      }
+
+      // Rewrite [[Old Title]] to [[New Title]] in all notes owned by the user linking to this note
+      const backlinkNotes = await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(source:Note)-[:LINKS_TO]->(target:Note {id: $noteId})
+         RETURN source.id AS id, source.body AS body`,
+        { userId, noteId }
+      );
+
+      for (const record of backlinkNotes.records) {
+        const sourceId = record.get('id');
+        const sourceBody = record.get('body') || '';
+        const rewritten = rewriteWikiLinks(sourceBody, oldNote.title, newTitle);
+        if (rewritten !== sourceBody) {
+          await tx.run(
+            `MATCH (u:User {id: $userId})-[:OWNS]->(s:Note {id: $sourceId})
+             SET s.body = $rewritten, s.updatedAt = datetime($now)`,
+            { userId, sourceId, rewritten, now }
+          );
+        }
       }
     }
 
