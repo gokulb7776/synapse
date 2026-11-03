@@ -26,6 +26,10 @@ const graphServiceSource = readFileSync(
   resolve(__dirname, '../src/services/graphService.js'),
   'utf-8'
 );
+const tagServiceSource = readFileSync(
+  resolve(__dirname, '../src/services/tagService.js'),
+  'utf-8'
+);
 
 describe('Auth isolation — Cypher query scoping', () => {
   // Extract all Cypher queries from noteService (template literals with MATCH)
@@ -193,5 +197,30 @@ describe('Auth isolation — Graph service and routes', () => {
     expect(graphRoutesSource).not.toContain('req.body.userId');
     expect(graphRoutesSource).not.toContain('req.query.userId');
     expect(graphRoutesSource).not.toContain('req.params.userId');
+  });
+});
+
+describe('Auth isolation — Tag service and routes', () => {
+  const tagQueries = (tagServiceSource.match(/`[^`]*MATCH[^`]*`/gs) || []).map(q => q.replace(/`/g, '').trim());
+  const tagRoutesSource = readFileSync(
+    resolve(__dirname, '../src/routes/tags.js'),
+    'utf-8'
+  );
+
+  it('tagService queries scope through User OWNS', () => {
+    expect(tagQueries.length).toBeGreaterThan(0);
+    for (const query of tagQueries) {
+      const hasOwnerScope = query.includes('User {id: $userId}') && query.includes('OWNS');
+      expect(hasOwnerScope, `Tag query does not scope through OWNS:\n${query}`).toBe(true);
+    }
+  });
+
+  it('tags router applies requireAuth middleware and passes req.user.id', () => {
+    expect(tagRoutesSource).toContain('requireAuth');
+    expect(tagRoutesSource).toContain('router.use(requireAuth)');
+    expect(tagRoutesSource).toContain('req.user.id');
+    expect(tagRoutesSource).not.toContain('req.body.userId');
+    expect(tagRoutesSource).not.toContain('req.query.userId');
+    expect(tagRoutesSource).not.toContain('req.params.userId');
   });
 });

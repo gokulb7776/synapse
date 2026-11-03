@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './hooks/useAuth.jsx';
+import { GraphProvider } from './context/GraphContext.jsx';
 import AuthGuard from './components/auth/AuthGuard.jsx';
 import LoginPage from './components/auth/LoginPage.jsx';
 import SignupPage from './components/auth/SignupPage.jsx';
@@ -11,7 +12,8 @@ import GraphPage from './pages/GraphPage.jsx';
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <GraphProvider>
+        <BrowserRouter>
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<LandingPage />} />
@@ -36,6 +38,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-    </AuthProvider>
+    </GraphProvider>
+  </AuthProvider>
   );
 }

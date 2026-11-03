@@ -112,6 +112,14 @@ export const graphApi = {
   },
 };
 
+// ─── Tags API ───────────────────────────────────────────────────
+
+export const tagsApi = {
+  list() {
+    return request('/tags');
+  },
+};
+
 // ─── Health API ─────────────────────────────────────────────────
 
 export const healthApi = {

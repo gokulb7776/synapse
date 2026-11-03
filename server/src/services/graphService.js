@@ -30,7 +30,15 @@ export async function getGraphData(userId, options = {}) {
   try {
     const includeOrphans = orphans === true || orphans === 'true' || orphans === undefined;
     const maxNodes = Math.max(1, Math.min(500, parseInt(limit, 10) || 300));
-    const safeDepth = Math.max(1, Math.min(5, parseInt(depth, 10) || 2));
+
+    // Strictly parse and clamp depth to an integer between 1 and 5 to prevent injection
+    let parsedDepth = parseInt(depth, 10);
+    if (isNaN(parsedDepth) || parsedDepth < 1) {
+      parsedDepth = 2;
+    } else if (parsedDepth > 5) {
+      parsedDepth = 5;
+    }
+    const safeDepth = parsedDepth;
 
     // If center is specified, verify ownership first
     if (center) {
@@ -126,21 +134,24 @@ export async function getGraphData(userId, options = {}) {
     let edges = [];
     if (nodes.length > 0) {
       const nodeIds = nodes.map(n => n.id);
+      const nodeIdSet = new Set(nodeIds);
       const edgesQuery = `
         MATCH (u:User {id: $userId})-[:OWNS]->(source:Note)-[r:LINKS_TO]->(target:Note)<-[:OWNS]-(u)
         WHERE source.id IN $nodeIds AND target.id IN $nodeIds
         RETURN DISTINCT source.id AS source, target.id AS target
       `;
       const edgeRes = await session.run(edgesQuery, { userId, nodeIds });
-      edges = edgeRes.records.map(r => {
-        const s = r.get('source');
-        const t = r.get('target');
-        return {
-          id: `${s}->${t}`,
-          source: s,
-          target: t,
-        };
-      });
+      edges = edgeRes.records
+        .map(r => {
+          const s = r.get('source');
+          const t = r.get('target');
+          return {
+            id: `${s}->${t}`,
+            source: s,
+            target: t,
+          };
+        })
+        .filter(e => nodeIdSet.has(e.source) && nodeIdSet.has(e.target));
     }
 
     const cypher = nodesQuery.trim().replace(/\s+/g, ' ');

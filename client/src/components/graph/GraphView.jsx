@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import cytoscape from 'cytoscape';
 import fcose from 'cytoscape-fcose';
-import { graphApi } from '../../services/api.js';
+import { graphApi, tagsApi } from '../../services/api.js';
+import { useGraphContext } from '../../context/GraphContext.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../common/States.jsx';
 import './graph.css';
 
@@ -116,13 +117,22 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [availableTags, setAvailableTags] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [activeCypher, setActiveCypher] = useState('');
+  const { activeCypher, setActiveCypher } = useGraphContext();
   const [selectedNodeInfo, setSelectedNodeInfo] = useState(null);
 
-  // Keep Cypher query accessible in state and exposed for Phase 3 Query Inspector
+  // Fetch tags from GET /tags to populate tag dropdown with counts
+  const fetchTags = useCallback(async () => {
+    try {
+      const tags = await tagsApi.list();
+      setAvailableTags(Array.isArray(tags) ? tags : []);
+    } catch (err) {
+      console.error('Failed to load tags:', err);
+    }
+  }, []);
+
   useEffect(() => {
-    window.__KG_ACTIVE_CYPHER__ = activeCypher;
-  }, [activeCypher]);
+    fetchTags();
+  }, [fetchTags]);
 
   // Fetch graph data from backend
   const fetchGraph = useCallback(async () => {
@@ -324,9 +334,13 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
               onChange={(e) => setTagFilter(e.target.value)}
             >
               <option value="">All tags</option>
-              {availableTags.map(t => (
-                <option key={t} value={t}>#{t}</option>
-              ))}
+              {availableTags.map(t => {
+                const name = typeof t === 'string' ? t : t.name;
+                const count = typeof t === 'object' && t.count !== undefined ? ` (${t.count})` : '';
+                return (
+                  <option key={name} value={name}>#{name}{count}</option>
+                );
+              })}
             </select>
           </div>
 

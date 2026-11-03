@@ -220,4 +220,74 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
     expect(res.nodes.length).toBe(0);
     expect(res.edges.length).toBe(0);
   });
+
+  it('depth sanitization protects against Cypher injection and non-integer inputs', async () => {
+    const { getGraphData } = await import('../src/services/graphService.js');
+    const { getNote } = await import('../src/services/noteService.js');
+
+    // Attempt injection in depth parameter
+    const injectionAttempt = '1;MATCH (n) DETACH DELETE n';
+    const res = await getGraphData(userAId, { center: noteAlphaId, depth: injectionAttempt });
+    expect(res.nodes).toBeDefined();
+    expect(res.nodes.length).toBeGreaterThan(0);
+
+    // Verify notes were NOT deleted by the injection attempt
+    const verifyNote = await getNote(userAId, noteAlphaId);
+    expect(verifyNote.note).toBeDefined();
+    expect(verifyNote.note.id).toBe(noteAlphaId);
+
+    // Non-numeric depth defaults safely
+    const resAbc = await getGraphData(userAId, { center: noteAlphaId, depth: 'abc' });
+    expect(resAbc.nodes).toBeDefined();
+    expect(resAbc.nodes.length).toBeGreaterThan(0);
+  });
+
+  it('never returns an edge whose source or target is not in the returned nodes (including when truncated)', async () => {
+    const { getGraphData } = await import('../src/services/graphService.js');
+    // Request graph capped at 2 nodes
+    const res = await getGraphData(userAId, { limit: 2 });
+    expect(res.truncated).toBe(true);
+    expect(res.nodes.length).toBe(2);
+
+    const nodeIds = new Set(res.nodes.map(n => n.id));
+    for (const edge of res.edges) {
+      expect(nodeIds.has(edge.source)).toBe(true);
+      expect(nodeIds.has(edge.target)).toBe(true);
+    }
+  });
+
+  it('node degree reflects the full graph connections even under truncation or tag filtering', async () => {
+    const { getGraphData } = await import('../src/services/graphService.js');
+    // Full graph
+    const fullRes = await getGraphData(userAId);
+    const betaFull = fullRes.nodes.find(n => n.id === noteBetaId);
+    expect(betaFull).toBeDefined();
+    const fullDegree = betaFull.degree;
+
+    // Filtered by tag
+    const tagRes = await getGraphData(userAId, { tag: 'graph' });
+    const betaTag = tagRes.nodes.find(n => n.id === noteBetaId);
+    expect(betaTag).toBeDefined();
+    // Degree must reflect full graph connection count, not reduced tag count
+    expect(betaTag.degree).toBe(fullDegree);
+  });
+
+  it('GET /tags returns user tags with counts and enforces auth isolation', async () => {
+    const { listTags } = await import('../src/services/tagService.js');
+    const userATags = await listTags(userAId);
+
+    expect(userATags).toBeDefined();
+    expect(userATags.length).toBeGreaterThanOrEqual(2);
+    const aiTag = userATags.find(t => t.name === 'ai');
+    expect(aiTag).toBeDefined();
+    expect(aiTag.count).toBeGreaterThanOrEqual(2); // Alpha and Gamma
+
+    // User B gets empty tags (auth isolation)
+    const userBTags = await listTags(userBId);
+    expect(userBTags).toEqual([]);
+
+    // HTTP route requires auth
+    const unauthRes = await request(app).get('/tags');
+    expect(unauthRes.status).toBe(401);
+  });
 });
