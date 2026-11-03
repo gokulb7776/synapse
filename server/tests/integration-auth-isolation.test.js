@@ -83,6 +83,23 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Auth Isolation (Multi-User)', {
     userANoteId = res.note.id;
   });
 
+  it('User A creates an isolated note with no links or tags -> returns links: [] and tags: []', async () => {
+    if (!isDbConnected) return;
+
+    const res = await createNote(userAId, {
+      title: 'Completely Isolated Note',
+      body: 'No links and no tags here.',
+    });
+
+    expect(res.error).toBeUndefined();
+    expect(res.note).toBeDefined();
+
+    const fetched = await getNote(userAId, res.note.id);
+    expect(fetched.error).toBeUndefined();
+    expect(fetched.note.links).toEqual([]);
+    expect(fetched.note.tags).toEqual([]);
+  });
+
   it('User B CANNOT read User A note by ID', async () => {
     if (!isDbConnected) return;
 

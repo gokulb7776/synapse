@@ -101,8 +101,9 @@ export async function getNote(userId, noteId) {
       `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
        OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
        OPTIONAL MATCH (n)-[:LINKS_TO]->(linked:Note)
-       WITH n, collect(DISTINCT t.name) AS tags,
-            collect(DISTINCT {id: linked.id, title: linked.title, isStub: linked.isStub}) AS links
+       WITH n,
+            [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS tags,
+            [x IN collect(DISTINCT linked) WHERE x IS NOT NULL | {id: x.id, title: x.title, isStub: x.isStub}] AS links
        RETURN n {
          .id, .title, .titleNorm, .body, .isStub,
          .createdAt, .updatedAt,
@@ -134,7 +135,7 @@ export async function listNotes(userId, { limit = 50, offset = 0, includeStubs =
       `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
        WHERE true ${stubFilter}
        OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
-       WITH n, collect(DISTINCT t.name) AS tags
+       WITH n, [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS tags
        RETURN n { .id, .title, .titleNorm, .isStub, .createdAt, .updatedAt, tags: tags } AS note
        ORDER BY n.updatedAt DESC
        SKIP toInteger($offset) LIMIT toInteger($limit)`,
@@ -171,7 +172,9 @@ export async function updateNote(userId, noteId, updates) {
       `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
        OPTIONAL MATCH (n)-[:LINKS_TO]->(linked:Note)
        OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
-       WITH n, collect(DISTINCT linked.titleNorm) AS oldLinks, collect(DISTINCT t.name) AS oldTags
+       WITH n,
+            [x IN collect(DISTINCT linked) WHERE x IS NOT NULL | x.titleNorm] AS oldLinks,
+            [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS oldTags
        RETURN n { .id, .title, .titleNorm, .body, .isStub } AS note,
               oldLinks, oldTags`,
       { userId, noteId }
@@ -428,7 +431,7 @@ function formatNote(raw) {
     isStub: raw.isStub ?? false,
     createdAt: raw.createdAt?.toString?.() ?? raw.createdAt,
     updatedAt: raw.updatedAt?.toString?.() ?? raw.updatedAt,
-    tags: raw.tags ?? [],
-    links: raw.links ?? [],
+    tags: (raw.tags ?? []).filter(Boolean),
+    links: (raw.links ?? []).filter(l => l && l.id),
   };
 }
