@@ -290,4 +290,52 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
     const unauthRes = await request(app).get('/tags');
     expect(unauthRes.status).toBe(401);
   });
+
+  it('seeder safety: refuses without --force when non-seeded notes exist, and preserves non-seeded notes during reseed', async () => {
+    const { seedDemo } = await import('../scripts/seed-demo.js');
+    const { createNote, getNote } = await import('../src/services/noteService.js');
+
+    const testSeedUserId = `test-seed-survive-${Date.now()}`;
+
+    // Create a regular user note without seeded flag
+    const userNote = await createNote(testSeedUserId, {
+      title: 'User Personal Grocery List',
+      body: 'Do not delete this personal note #personal',
+      seeded: false,
+    });
+    expect(userNote.note).toBeDefined();
+
+    // 1. Refuse to seed without force
+    await expect(seedDemo({ userId: testSeedUserId, force: false })).rejects.toThrow(/refusing to seed/i);
+
+    // 2. Seeding with force: true succeeds
+    const seedResult = await seedDemo({ userId: testSeedUserId, force: true });
+    expect(seedResult.totalNotes).toBeGreaterThan(100);
+
+    // 3. Verify user's non-seeded note survived the reseed!
+    const survived = await getNote(testSeedUserId, userNote.note.id);
+    expect(survived.note).toBeDefined();
+    expect(survived.note.title).toBe('User Personal Grocery List');
+    expect(survived.note.body).toContain('Do not delete this personal note');
+
+    // 4. Reseed again with force: true -> non-seeded note still survives!
+    await seedDemo({ userId: testSeedUserId, force: true });
+    const survivedAgain = await getNote(testSeedUserId, userNote.note.id);
+    expect(survivedAgain.note).toBeDefined();
+    expect(survivedAgain.note.title).toBe('User Personal Grocery List');
+
+    // Clean up test user
+    const session = getSession('WRITE');
+    try {
+      await session.run(
+        `MATCH (u:User {id: $userId})
+         OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
+         OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
+         DETACH DELETE n, t, u`,
+        { userId: testSeedUserId }
+      );
+    } finally {
+      await session.close();
+    }
+  });
 });

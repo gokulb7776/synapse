@@ -11,7 +11,7 @@ import { diffLinks, diffTags } from './linkSyncService.js';
  * Create a new note. If a stub with the same normalized title exists, promote it.
  * In ONE transaction: upsert note, diff links, add/remove LINKS_TO, sync tags.
  */
-export async function createNote(userId, { title, body }) {
+export async function createNote(userId, { title, body, seeded = false }) {
   const session = getSession('WRITE');
   const tx = session.beginTransaction();
 
@@ -20,6 +20,7 @@ export async function createNote(userId, { title, body }) {
     const titleNorm = normalizeTitle(title);
     const { links, tags } = parseNote(body || '');
     const now = new Date().toISOString();
+    const isSeeded = Boolean(seeded);
 
     // Check if a stub exists with this normalized title for this user
     const stubResult = await tx.run(
@@ -35,8 +36,8 @@ export async function createNote(userId, { title, body }) {
       await tx.run(
         `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $id})
          SET n.title = $title, n.titleNorm = $titleNorm, n.body = $body,
-             n.isStub = false, n.updatedAt = datetime($now)`,
-        { userId, id: actualId, title, titleNorm, body: body || '', now }
+             n.isStub = false, n.seeded = $isSeeded, n.updatedAt = datetime($now)`,
+        { userId, id: actualId, title, titleNorm, body: body || '', isSeeded, now }
       );
     } else {
       // Check uniqueness: no other note with same titleNorm for this user
@@ -51,24 +52,25 @@ export async function createNote(userId, { title, body }) {
         return { error: 'A note with this title already exists', status: 409 };
       }
 
-      // Create the note and OWNS relationship
+      // Create the note and OWNS relationship (ensuring user node exists)
       await tx.run(
-        `MATCH (u:User {id: $userId})
+        `MERGE (u:User {id: $userId})
+         ON CREATE SET u.createdAt = datetime($now), u.updatedAt = datetime($now)
          CREATE (n:Note {
            id: $id, title: $title, titleNorm: $titleNorm,
-           body: $body, isStub: false,
+           body: $body, isStub: false, seeded: $isSeeded,
            createdAt: datetime($now), updatedAt: datetime($now)
          })
          CREATE (u)-[:OWNS]->(n)`,
-        { userId, id: actualId, title, titleNorm, body: body || '', now }
+        { userId, id: actualId, title, titleNorm, body: body || '', isSeeded, now }
       );
     }
 
     // Sync links: create LINKS_TO edges and stub notes for missing targets
-    await syncLinks(tx, userId, actualId, [], links);
+    await syncLinks(tx, userId, actualId, [], links, isSeeded);
 
     // Sync tags
-    await syncTags(tx, userId, actualId, [], tags);
+    await syncTags(tx, userId, actualId, [], tags, isSeeded);
 
     await tx.commit();
 
@@ -79,6 +81,7 @@ export async function createNote(userId, { title, body }) {
         titleNorm,
         body: body || '',
         isStub: false,
+        seeded: isSeeded,
         createdAt: now,
         updatedAt: now,
       },
@@ -372,8 +375,9 @@ export async function getBacklinks(userId, noteId) {
  * Sync LINKS_TO edges. Creates stubs for missing targets.
  * Works within an existing transaction.
  */
-async function syncLinks(tx, userId, noteId, oldLinks, newLinks) {
+async function syncLinks(tx, userId, noteId, oldLinks, newLinks, seeded = false) {
   const { toAdd, toRemove } = diffLinks(oldLinks, newLinks);
+  const isSeeded = Boolean(seeded);
 
   // Remove old links
   if (toRemove.length > 0) {
@@ -404,9 +408,10 @@ async function syncLinks(tx, userId, noteId, oldLinks, newLinks) {
          MERGE (u)-[:OWNS]->(target:Note {titleNorm: $titleNorm})
            ON CREATE SET target.id = $newId, target.title = $titleNorm,
                          target.body = '', target.isStub = true,
+                         target.seeded = $isSeeded,
                          target.createdAt = datetime(), target.updatedAt = datetime()
          MERGE (source)-[:LINKS_TO]->(target)`,
-        { userId, sourceId: noteId, titleNorm, newId: uuidv4() }
+        { userId, sourceId: noteId, titleNorm, newId: uuidv4(), isSeeded }
       );
     }
   }
@@ -415,8 +420,9 @@ async function syncLinks(tx, userId, noteId, oldLinks, newLinks) {
 /**
  * Sync TAGGED edges. Creates tag nodes if needed (scoped by ownerId).
  */
-async function syncTags(tx, userId, noteId, oldTags, newTags) {
+async function syncTags(tx, userId, noteId, oldTags, newTags, seeded = false) {
   const { toAdd, toRemove } = diffTags(oldTags, newTags);
+  const isSeeded = Boolean(seeded);
 
   // Remove old tags
   if (toRemove.length > 0) {
@@ -442,8 +448,9 @@ async function syncTags(tx, userId, noteId, oldTags, newTags) {
       await tx.run(
         `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
          MERGE (t:Tag {name: $tagName, ownerId: $userId})
+           ON CREATE SET t.seeded = $isSeeded
          MERGE (n)-[:TAGGED]->(t)`,
-        { userId, noteId, tagName }
+        { userId, noteId, tagName, isSeeded }
       );
     }
   }
@@ -460,6 +467,7 @@ function formatNote(raw) {
     titleNorm: raw.titleNorm,
     body: raw.body,
     isStub: raw.isStub ?? false,
+    seeded: raw.seeded ?? false,
     createdAt: raw.createdAt?.toString?.() ?? raw.createdAt,
     updatedAt: raw.updatedAt?.toString?.() ?? raw.updatedAt,
     tags: (raw.tags ?? []).filter(Boolean),

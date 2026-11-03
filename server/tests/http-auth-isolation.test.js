@@ -65,6 +65,12 @@ describe('HTTP Route Security & Auth Middleware', () => {
     expect(res.status).toBe(401);
     expect(res.body.error).toMatch(/missing or invalid/i);
   });
+
+  it('returns 401 on /tags when Authorization header is missing', async () => {
+    const res = await request(app).get('/tags');
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatch(/missing or invalid/i);
+  });
 });
 
 describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Database)', { timeout: 15000 }, () => {
@@ -147,6 +153,25 @@ describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Data
 
     expect(res.status).toBe(404);
     expect(res.body.error).toMatch(/not found/i);
+  });
+
+  it('User B never sees User A nodes, edges or tags via GET /graph and GET /tags', async () => {
+    // Check User B graph (must not contain User A note or edges)
+    const graphRes = await request(app)
+      .get('/graph')
+      .set('Authorization', 'Bearer valid-token-user-b');
+
+    expect(graphRes.status).toBe(200);
+    expect(graphRes.body.nodes).toEqual([]);
+    expect(graphRes.body.edges).toEqual([]);
+
+    // Check User B tags (must not contain User A tags like #alpha)
+    const tagsRes = await request(app)
+      .get('/tags')
+      .set('Authorization', 'Bearer valid-token-user-b');
+
+    expect(tagsRes.status).toBe(200);
+    expect(tagsRes.body).toEqual([]);
   });
 
   it('User A can successfully fetch their own note via GET /notes/:id', async () => {
