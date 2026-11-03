@@ -338,4 +338,57 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
       await session.close();
     }
   });
+
+  it('duplicate edge prevention: linking same target repeatedly or editing note never creates duplicate parallel LINKS_TO edges', async () => {
+    const { createNote, updateNote } = await import('../src/services/noteService.js');
+    const testDupUserId = `test-dup-edges-${Date.now()}`;
+
+    // Create target note
+    const target = await createNote(testDupUserId, {
+      title: 'Target Note',
+      body: 'I am the target',
+    });
+
+    // Create source note linking to Target Note twice in body
+    const source = await createNote(testDupUserId, {
+      title: 'Source Note',
+      body: 'Links to [[Target Note]] and another mention of [[Target Note]].',
+    });
+
+    // Verify exactly 1 edge exists between Source and Target
+    const session = getSession('READ');
+    try {
+      const q1 = await session.run(
+        `MATCH (s:Note {id: $sourceId})-[r:LINKS_TO]->(t:Note {id: $targetId})
+         RETURN count(r) AS edgeCount`,
+        { sourceId: source.note.id, targetId: target.note.id }
+      );
+      expect(q1.records[0].get('edgeCount').toNumber()).toBe(1);
+
+      // Update source note re-mentioning Target Note
+      await updateNote(testDupUserId, source.note.id, {
+        body: 'Updated text with [[Target Note]] still linked and [[Target Note|aliased]].',
+      });
+
+      const q2 = await session.run(
+        `MATCH (s:Note {id: $sourceId})-[r:LINKS_TO]->(t:Note {id: $targetId})
+         RETURN count(r) AS edgeCount`,
+        { sourceId: source.note.id, targetId: target.note.id }
+      );
+      expect(q2.records[0].get('edgeCount').toNumber()).toBe(1);
+    } finally {
+      await session.close();
+      const writeSession = getSession('WRITE');
+      try {
+        await writeSession.run(
+          `MATCH (u:User {id: $userId})
+           OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
+           DETACH DELETE n, u`,
+          { userId: testDupUserId }
+        );
+      } finally {
+        await writeSession.close();
+      }
+    }
+  });
 });

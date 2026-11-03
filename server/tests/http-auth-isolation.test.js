@@ -183,4 +183,41 @@ describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Data
     expect(res.body.title).toBe('User A Private Note');
     expect(res.body.body).toContain('Confidential thoughts');
   });
+
+  it('POST and PUT /notes ignore seeded:true in payload (Zod strips unknown keys)', async () => {
+    const postRes = await request(app)
+      .post('/notes')
+      .set('Authorization', 'Bearer valid-token-user-a')
+      .send({
+        title: 'User Note Attempting Seed Flag',
+        body: 'Payload includes seeded: true which must be stripped',
+        seeded: true,
+      });
+
+    expect(postRes.status).toBe(201);
+    expect(postRes.body.seeded).toBe(false);
+
+    const session = getSession('READ');
+    try {
+      const q = await session.run(
+        `MATCH (u:User {id: 'http-test-user-a'})-[:OWNS]->(n:Note {id: $id})
+         RETURN n.seeded AS seeded`,
+        { id: postRes.body.id }
+      );
+      expect(q.records[0].get('seeded')).toBe(false);
+    } finally {
+      await session.close();
+    }
+
+    const putRes = await request(app)
+      .put(`/notes/${postRes.body.id}`)
+      .set('Authorization', 'Bearer valid-token-user-a')
+      .send({
+        title: 'User Note Updated With Seed Flag',
+        seeded: true,
+      });
+
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.seeded).toBe(false);
+  });
 });

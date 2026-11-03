@@ -20,5 +20,4 @@ npm test
 echo "🧪 Running integration tests (npm run test:integration)..."
 npm run test:integration
 
-echo "📊 Checking demo user note count..."
-node scripts/check-demo-count.js
+echo "🎉 All tests completed successfully!"

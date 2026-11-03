@@ -178,7 +178,7 @@ export async function updateNote(userId, noteId, updates) {
        WITH n,
             [x IN collect(DISTINCT linked) WHERE x IS NOT NULL | x.titleNorm] AS oldLinks,
             [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS oldTags
-       RETURN n { .id, .title, .titleNorm, .body, .isStub } AS note,
+       RETURN n { .id, .title, .titleNorm, .body, .isStub, .seeded } AS note,
               oldLinks, oldTags`,
       { userId, noteId }
     );
@@ -260,6 +260,7 @@ export async function updateNote(userId, noteId, updates) {
         titleNorm: newTitleNorm,
         body: newBody,
         isStub: oldNote.isStub,
+        seeded: Boolean(oldNote.seeded),
         updatedAt: now,
       },
     };

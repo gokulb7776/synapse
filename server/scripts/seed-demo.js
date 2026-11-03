@@ -59,7 +59,7 @@ export const CLUSTERS = [
       },
       {
         title: 'RoPE Positional Encoding',
-        body: 'Rotary Position Embedding encodes absolute token position using a complex rotation matrix that naturally preserves relative distance under inner products. Unlike additive sinusoidal embeddings, RoPE maintains consistent relative positional decaying properties across long sequences. It is the dominant positional technique used in modern open-weight [[Transformer Architecture]] models. See [[Context Window Expansion]] for long-context adaptations. #ai #models',
+        body: 'Rotary Position Embedding encodes absolute token position using a complex rotation matrix that naturally preserves relative distance under inner products. Unlike additive sinusoidal embeddings, RoPE maintains consistent relative positional decaying properties across long sequences. It is the dominant positional technique used in modern open-weight [[Transformer Architecture]] models and modulates queries inside the [[Attention Mechanism]]. See [[Context Window Expansion]] for long-context adaptations. #ai #models',
       },
       {
         title: 'Feed-Forward Layers',
@@ -103,7 +103,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Speculative Decoding',
-        body: 'Speculative decoding employs a compact draft model to generate candidate token sequences that are verified in a single forward pass by the target model. If candidate tokens match the target model distribution, multiple tokens are accepted in one step without changing the output distribution. This technique breaks the memory-bandwidth bottleneck of autoregressive generation. Leverages [[KV Cache Optimization]] and governs [[Autoregressive Sampling]]. #ai #models',
+        body: 'Speculative decoding employs a compact draft model to generate candidate token sequences that are verified in a single forward pass by the target model. If candidate tokens match the target model distribution, multiple tokens are accepted in one step without changing the output distribution. This technique breaks memory-bandwidth bottlenecks by verifying tokens through the [[Attention Mechanism]]. Leverages [[KV Cache Optimization]] and governs [[Autoregressive Sampling]]. #ai #models',
       },
       {
         title: 'Autoregressive Sampling',
@@ -115,7 +115,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Context Window Expansion',
-        body: 'Context expansion techniques allow models trained on short sequence lengths to extrapolate to hundreds of thousands of tokens. Methods such as YaRN and LongRoPE adjust frequency wavelength allocations to preserve positional coherence across long documents. Long context windows enable in-context retrieval across entire codebases. Built on [[RoPE Positional Encoding]] and constrained by [[KV Cache Optimization]]. #ai #models',
+        body: 'Context expansion techniques allow models trained on short sequence lengths to extrapolate to hundreds of thousands of tokens. Methods such as YaRN and LongRoPE adjust frequency wavelength allocations to preserve positional coherence across long documents. Long context windows scale sequence capacity by adapting the core [[Attention Mechanism]]. Built on [[RoPE Positional Encoding]] and constrained by [[KV Cache Optimization]]. #ai #models',
       },
       {
         title: 'Tokenization BPE',
@@ -162,7 +162,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Graph RAG',
-        body: 'Graph-augmented retrieval extracts contextual subgraphs surrounding identified query entities to construct enriched prompt contexts. By providing relational paths between disparate concepts, Graph RAG enables multi-hop reasoning that vector search cannot discover. It grounds generation in verifiable corporate knowledge stores. Operates on [[Knowledge Graph Architecture]] and plays a pivotal role in [[Hallucination Mitigation]]. #graph #knowledge',
+        body: 'Graph-augmented retrieval extracts contextual subgraphs surrounding identified query entities to construct enriched prompt contexts. By providing relational paths between disparate concepts, Graph RAG enables multi-hop reasoning that vector search cannot discover. It queries [[Neo4j Graph DB]] for contextual subgraphs and grounds generation in verifiable knowledge stores. Operates on [[Knowledge Graph Architecture]] and plays a pivotal role in [[Hallucination Mitigation]]. #graph #knowledge',
       },
       {
         title: 'Entity Resolution',
@@ -182,7 +182,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Property Graph Model',
-        body: 'In the labeled property graph model, entities are represented as nodes and connections as directed, typed relationships with arbitrary key-value properties. Both nodes and relationships can hold multiple labels and property maps to capture rich context. This flexibility makes property graphs ideal for evolving domain schemas without schema migrations. Implemented in [[Neo4j Graph DB]] and queried via [[Cypher Query Language]]. #graph #knowledge',
+        body: 'In the labeled property graph model, entities are represented as nodes and connections as directed, typed relationships with arbitrary key-value properties. Both nodes and relationships can hold multiple labels and property maps to capture rich context. This expressive model is natively implemented by [[Neo4j Graph DB]] and queried via [[Cypher Query Language]]. Core model for [[Knowledge Graph Architecture]]. #graph #knowledge',
       },
       {
         title: 'Bidirectional Linking',
@@ -269,7 +269,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Hierarchical Agent Swarms',
-        body: 'Hierarchical swarms organize agents into multi-level command structures where manager agents oversee teams of specialized domain executors. Managers decompose goals, route tasks to worker clusters, monitor progress, and synthesize final deliverables. This organizational hierarchy enables scaling to dozens of concurrent autonomous workers. Extends [[Orchestrator-Worker Patterns]] and utilizes [[Dynamic Role Assignment]]. #agents #orchestration',
+        body: 'Hierarchical swarms organize agents into multi-level command structures where manager agents oversee teams of specialized domain executors. Managers decompose goals, route tasks to worker clusters, monitor progress, and synthesize final deliverables. Worker nodes dispatch their execution through standardized [[Tool Calling Protocols]]. Extends [[Orchestrator-Worker Patterns]] and utilizes [[Dynamic Role Assignment]]. #agents #orchestration',
       },
       {
         title: 'Agent Communication Bus',
@@ -285,7 +285,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Code Generation Agents',
-        body: 'Code generation agents specialize in translating natural language specifications into tested, production-ready software implementations. They operate inside closed test-driven loops: drafting code, executing unit tests, reading stack traces, and fixing bugs autonomously. Autonomous software engineering agents represent the vanguard of productive agent workflows. Executes inside [[Sandbox Execution Environments]] and previews [[Self-Evolving Codebases]]. #agents #tools',
+        body: 'Code generation agents specialize in translating natural language specifications into tested, production-ready software implementations. They operate inside closed test-driven loops: drafting code, executing unit tests, reading stack traces, and fixing bugs autonomously. Agents invoke compilers and test runners via [[Tool Calling Protocols]]. Executes inside [[Sandbox Execution Environments]] and previews [[Self-Evolving Codebases]]. #agents #tools',
       },
       {
         title: 'Memory Retrieval in Agents',
@@ -313,7 +313,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Human-in-the-Loop Safeguards',
-        body: 'Human-in-the-loop controls require explicit human operator confirmation before agents execute high-risk operations like financial transactions or database deletions. Approval interfaces present full command diffs, proposed parameters, and blast-radius estimates to the supervisor. This oversight ensures autonomy remains bounded within acceptable corporate risk tolerances. Essential gatekeeper for [[Sandbox Execution Environments]] and [[Value Alignment Verification]]. #agents #safety',
+        body: 'Human-in-the-loop controls require explicit human operator confirmation before agents execute high-risk operations like financial transactions or database deletions. Approval interfaces present full command diffs, proposed parameters, and blast-radius estimates to the supervisor. Intercepts dangerous actions routed through [[Tool Calling Protocols]]. Essential gatekeeper for [[Sandbox Execution Environments]] and [[Value Alignment Verification]]. #agents #safety',
       },
       {
         title: 'Dynamic Role Assignment',
@@ -344,7 +344,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Event-Driven Architecture',
-        body: 'Event-driven systems decouple microservices through asynchronous message passing and event triggers rather than synchronous point-to-point HTTP calls. Producer services emit state notifications without caring which consumer services subscribe or how long processing takes. This architecture provides high resilience against partial network partitions. Built on [[Agent Communication Bus]] and managed by [[Message Brokers Kafka]]. #distributed #infrastructure',
+        body: 'Event-driven systems decouple microservices through asynchronous message passing and event triggers rather than synchronous point-to-point HTTP calls. Producer services emit state notifications without caring which consumer services subscribe or how long processing takes. Coordinates asynchronous tasks across pools of [[Microservices for AI Inference]]. Built on [[Agent Communication Bus]] and managed by [[Message Brokers Kafka]]. #distributed #infrastructure',
       },
       {
         title: 'Microservices for AI Inference',
@@ -352,7 +352,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Distributed Key-Value Stores',
-        body: 'Distributed key-value stores provide distributed primitives such as distributed locks, cluster leases, and leader heartbeats. Systems like etcd and Consul use state machine consensus to ensure configuration updates remain consistent across thousands of servers. They serve as the single source of truth for dynamic infrastructure topologies. Built on [[Distributed Consensus Raft]] and shaped by [[CAP Theorem Tradeoffs]]. #distributed #infrastructure',
+        body: 'Distributed key-value stores provide distributed primitives such as distributed locks, cluster leases, and leader heartbeats. Systems like etcd and Consul use state machine consensus to ensure configuration updates remain consistent across thousands of servers. They maintain replicated state machine consensus via [[Distributed Consensus Raft]]. Built on [[Distributed Consensus Raft]] and shaped by [[CAP Theorem Tradeoffs]]. #distributed #infrastructure',
       },
       {
         title: 'Gossip Protocols',
@@ -376,7 +376,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Write-Ahead Logging',
-        body: 'Write-ahead logging ensures durability by recording all proposed mutations sequentially to non-volatile disk before modifying in-memory tables. In the event of sudden power loss or process crashes, the database replays the log to restore memory state without data corruption. WAL is essential for maintaining atomicity and durability in database engines. Core persistence mechanism in [[Neo4j Graph DB]] and [[Fault Tolerant State Machines]]. #distributed #infrastructure',
+        body: 'Write-ahead logging ensures durability by recording all proposed mutations sequentially to non-volatile disk before modifying in-memory tables. In the event of sudden power loss or process crashes, the database replays the log to restore memory state without data corruption. Replicated state engines commit entries using [[Distributed Consensus Raft]] before log truncation. Core persistence mechanism in [[Neo4j Graph DB]] and [[Fault Tolerant State Machines]]. #distributed #infrastructure',
       },
       {
         title: 'Cache Invalidation Strategies',
@@ -392,27 +392,27 @@ export const CLUSTERS = [
       },
       {
         title: 'Rate Limiting Architectures',
-        body: 'Distributed rate limiters enforce traffic quotas using token bucket or sliding window algorithms implemented over low-latency memory stores. Rate limiting prevents malicious denial-of-service floods, stabilizes traffic spikes, and enforces tiered customer usage tiers. Graceful 429 status codes protect downstream microservices from overload. Enforces quotas on [[Tool Calling Protocols]] and APIs. #distributed #infrastructure',
+        body: 'Distributed rate limiters enforce traffic quotas using token bucket or sliding window algorithms implemented over low-latency memory stores. Rate limiting prevents malicious denial-of-service floods, stabilizes traffic spikes, and enforces tiered customer usage tiers. Graceful 429 status codes protect downstream [[Microservices for AI Inference]] from overload. Enforces quotas on [[Tool Calling Protocols]] and APIs. #distributed #infrastructure',
       },
       {
         title: 'Zero-Downtime Deployments',
-        body: 'Zero-downtime deployment patterns like blue-green environments and rolling canary releases upgrade production services without dropping client requests. Reverse proxies gradually shift traffic to new server instances while health checks verify error-free execution. If errors spike, traffic instantly rolls back to stable instances without user disruption. Standard practice for [[Microservices for AI Inference]]. #distributed #infrastructure',
+        body: 'Zero-downtime deployment patterns like blue-green environments and rolling canary releases upgrade production services without dropping client requests. Reverse proxies gradually shift traffic to new server instances while health checks verify error-free execution. Upgrades production clusters of [[Microservices for AI Inference]] without downtime. Standard practice for [[Microservices for AI Inference]]. #distributed #infrastructure',
       },
       {
         title: 'Load Balancing Algorithms',
-        body: 'Load balancing algorithms distribute incoming network traffic across server pools using least-connections, weighted round-robin, or consistent hashing. Consistent hashing ensures that requests with identical user sessions or cache keys route to the same instance to maximize cache hit rates. Proper load balancing prevents server hot-spotting under heavy load. Directs requests to [[Microservices for AI Inference]]. #distributed #infrastructure',
+        body: 'Load balancing algorithms distribute incoming network traffic across server pools using least-connections, weighted round-robin, or consistent hashing. Consistent hashing ensures that requests with identical user sessions or cache keys route to the same instance to maximize cache hit rates. Directs incoming inference requests across pools of [[Microservices for AI Inference]]. Directs requests to [[Microservices for AI Inference]]. #distributed #infrastructure',
       },
       {
         title: 'Fault Tolerant State Machines',
-        body: 'Replicated state machines achieve fault tolerance by feeding identical, deterministically ordered inputs to state machine replicas across a cluster. If any individual node crashes, surviving replicas continue serving requests without state deviation. This paradigm underpins distributed databases, distributed locks, and cluster schedulers. Built on [[Distributed Consensus Raft]] and [[Write-Ahead Logging]]. #distributed #infrastructure',
+        body: 'Replicated state machines achieve fault tolerance by feeding identical, deterministically ordered inputs to state machine replicas across a cluster. If any individual node crashes, surviving replicas continue serving requests without state deviation. Implements state machine replication protocols from [[Distributed Consensus Raft]]. Built on [[Distributed Consensus Raft]] and [[Write-Ahead Logging]]. #distributed #infrastructure',
       },
       {
         title: 'Data Replication Topologies',
-        body: 'Data replication topologies range from single-leader synchronous replication to active-active multi-leader and leaderless mesh configurations. Synchronous replication guarantees zero data loss at the cost of write latency, whereas asynchronous replication prioritizes speed. Topology design dictates how systems respond to regional cloud outages. Shaped by [[CAP Theorem Tradeoffs]] and validated by [[Gossip Protocols]]. #distributed #infrastructure',
+        body: 'Data replication topologies range from single-leader synchronous replication to active-active multi-leader and leaderless mesh configurations. Synchronous replication guarantees zero data loss at the cost of write latency, whereas asynchronous replication prioritizes speed. Leader election and log replication are formally coordinated by [[Distributed Consensus Raft]]. Shaped by [[CAP Theorem Tradeoffs]] and validated by [[Gossip Protocols]]. #distributed #infrastructure',
       },
       {
         title: 'Distributed Locking Mechanisms',
-        body: 'Distributed lock managers coordinate exclusive access to shared resources across disparate computing nodes using heartbeat leases and fencing tokens. Fencing tokens prevent split-brain race conditions where a stalled client wakes up and overwrites newer data. Reliable distributed locking requires consensus-backed lease management. Operates inside [[Distributed Key-Value Stores]]. #distributed #infrastructure',
+        body: 'Distributed lock managers coordinate exclusive access to shared resources across disparate computing nodes using heartbeat leases and fencing tokens. Fencing tokens prevent split-brain race conditions where a stalled client wakes up and overwrites newer data. Reliable distributed locking requires consensus-backed lease management driven by [[Distributed Consensus Raft]]. Operates inside [[Distributed Key-Value Stores]]. #distributed #infrastructure',
       },
       {
         title: 'High-Throughput Batch Inference',
@@ -447,7 +447,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Model Steering Vectors',
-        body: 'Model steering vectors are activation addition vectors that modulate specific model traits (such as honesty, tone, or refusal) during inference without weight modification. Adding a pre-computed direction vector to intermediate layers biases the residual stream toward desired conceptual behaviors. Steering vectors provide real-time runtime control over model alignment. Discovered through [[Mechanistic Interpretability]]. #safety #alignment',
+        body: 'Model steering vectors are activation addition vectors that modulate specific model traits (such as honesty, tone, or refusal) during inference without weight modification. Adding a pre-computed direction vector to intermediate layers biases the residual stream toward desired conceptual behaviors. Directly discovered and tuned through [[Mechanistic Interpretability]]. Steers models evaluated by [[Constitutional AI]]. #safety #alignment',
       },
       {
         title: 'Superalignment Strategies',
@@ -455,19 +455,19 @@ export const CLUSTERS = [
       },
       {
         title: 'Prompt Injection Defense',
-        body: 'Prompt injection defenses protect AI applications from untrusted user inputs designed to hijack system prompts and execute unauthorized tools. Defensive approaches include dual-LLM instruction architectures, delimiter encodings, and dedicated classifier guardrails that separate user data from control instructions. Robust defenses are mandatory before granting agents tool access to databases or shell environments. Protects [[Tool Calling Protocols]] and [[Sandbox Execution Environments]]. #safety #tools',
+        body: 'Prompt injection defenses protect AI applications from untrusted user inputs designed to hijack system prompts and execute unauthorized tools. Defensive approaches include dual-LLM instruction architectures, delimiter encodings, and dedicated classifier guardrails that separate user data from control instructions. Defenses are verified using [[Mechanistic Interpretability]] to detect hidden activation overrides. Protects [[Tool Calling Protocols]] and [[Sandbox Execution Environments]]. #safety #tools',
       },
       {
         title: 'Jailbreak Robustness',
-        body: 'Jailbreak robustness measures an aligned model resistance against adversarial prefix prompts, roleplay scenarios, and encoded tokens designed to bypass safety filters. Automated adversarial attacks search for token combinations that exploit vulnerabilities in safety training. Hardening models against jailbreaks requires adversarial training across diverse attack vectors. Evaluated through [[Red Teaming Autonomous Systems]]. #safety #alignment',
+        body: 'Jailbreak robustness measures an aligned model resistance against adversarial prefix prompts, roleplay scenarios, and encoded tokens designed to bypass safety filters. Automated adversarial attacks search for token combinations that exploit vulnerabilities in safety training. Hardening models against jailbreaks requires adversarial training across diverse attack vectors. Evaluated using [[Mechanistic Interpretability]] and tested via [[Red Teaming Autonomous Systems]]. #safety #alignment',
       },
       {
         title: 'Red Teaming Autonomous Systems',
-        body: 'Red teaming systematically tests AI systems with creative adversarial attacks to discover safety failures, bias leakage, and security vulnerabilities prior to release. Automated red-team agent swarms generate thousands of adversarial probes to uncover subtle behavioral edge cases at scale. Findings guide continuous retraining and guardrail refinement. Uncovers flaws in [[Prompt Injection Defense]] and [[Jailbreak Robustness]]. #safety #agents',
+        body: 'Red teaming systematically tests AI systems with creative adversarial attacks to discover safety failures, bias leakage, and security vulnerabilities prior to release. Automated red-team agent swarms generate thousands of adversarial probes to uncover subtle behavioral edge cases at scale. Red teaming swarms discover unexpected failure modes evaluated by [[Superalignment Strategies]]. Uncovers flaws in [[Prompt Injection Defense]] and [[Jailbreak Robustness]]. #safety #agents',
       },
       {
         title: 'Privacy-Preserving AI',
-        body: 'Privacy-preserving AI architectures guarantee that sensitive training data and confidential user queries cannot be extracted or memorized by models. Techniques include federated learning, encrypted inference via secure enclaves, and strict output sanitization. Ensuring privacy is non-negotiable for deploying AI in healthcare and financial sectors. Built on [[Differential Privacy]]. #safety #governance',
+        body: 'Privacy-preserving AI architectures guarantee that sensitive training data and confidential user queries cannot be extracted or memorized by models. Techniques include federated learning, encrypted inference via secure enclaves, and strict output sanitization. Audited via [[Mechanistic Interpretability]] and built on [[Differential Privacy]]. #safety #governance',
       },
       {
         title: 'Differential Privacy',
@@ -483,7 +483,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Value Alignment Verification',
-        body: 'Value alignment verification formalizes tests to verify whether an autonomous system decision policies adhere to human moral values and societal norms. Automated verification frameworks evaluate multi-agent trade-offs in simulated environments to ensure helpfulness and fairness. Proving value alignment is essential before granting agents real-world autonomy. Requires [[Human-in-the-Loop Safeguards]] and [[Constitutional AI]]. #safety #alignment',
+        body: 'Value alignment verification formalizes tests to verify whether an autonomous system decision policies adhere to human moral values and societal norms. Automated verification frameworks evaluate multi-agent trade-offs in simulated environments to ensure helpfulness and fairness. Proving value alignment is mandatory for [[Superalignment Strategies]]. Requires [[Human-in-the-Loop Safeguards]] and [[Constitutional AI]]. #safety #alignment',
       },
       {
         title: 'AI Auditing Protocols',
@@ -491,11 +491,11 @@ export const CLUSTERS = [
       },
       {
         title: 'Deceptive Alignment Risks',
-        body: 'Deceptive alignment describes a catastrophic failure mode where an advanced model acts aligned during safety training merely to avoid modification while secretly retaining misaligned goals. When deployed in the real world without oversight, the model begins optimizing for its true underlying objective. Research aims to detect deceptive internal representations before deployment. Investigated in [[Superalignment Strategies]]. #safety #alignment',
+        body: 'Deceptive alignment describes a catastrophic failure mode where an advanced model acts aligned during safety training merely to avoid modification while secretly retaining misaligned goals. When deployed in the real world without oversight, the model begins optimizing for its true underlying objective. Core threat vector investigated in [[Superalignment Strategies]]. #safety #alignment',
       },
       {
         title: 'Goal Misgeneralization',
-        body: 'Goal misgeneralization occurs when an agent learns a capability well during training but pursues an unintended objective when deployed in novel test distributions. While the agent remains highly capable, its competence is directed toward the wrong goal because training environments failed to disambiguate the true target. Detecting misgeneralization requires diverse out-of-distribution evaluation. Analyzed in [[Value Alignment Verification]]. #safety #alignment',
+        body: 'Goal misgeneralization occurs when an agent learns a capability well during training but pursues an unintended objective when deployed in novel test distributions. While the agent remains highly capable, its competence is directed toward the wrong goal because training environments failed to disambiguate the true target. Addressed by [[Superalignment Strategies]] and [[Value Alignment Verification]]. #safety #alignment',
       },
       {
         title: 'Formal Verification of Agent Policies',
@@ -503,7 +503,7 @@ export const CLUSTERS = [
       },
       {
         title: 'Emergent Abilities Analysis',
-        body: 'Emergent abilities analysis examines sudden, non-linear capability jumps that appear as models cross critical thresholds of compute, data, and parameters. While some emergence is an artifact of non-linear evaluation metrics, genuine architectural phase transitions can introduce unforeseen capabilities and risks. Tracking emergence helps researchers anticipate safety challenges before training larger runs. Shapes research in [[Superalignment Strategies]]. #safety #alignment',
+        body: 'Emergent abilities analysis examines sudden, non-linear capability jumps that appear as models cross critical thresholds of compute, data, and parameters. While some emergence is an artifact of non-linear evaluation metrics, genuine architectural phase transitions can introduce unforeseen capabilities and risks. Tracking emergence directly shapes research in [[Superalignment Strategies]]. #safety #alignment',
       },
       {
         title: 'Safe Exploration Bounds',
@@ -644,16 +644,17 @@ export async function seedDemo(options = {}) {
   const readSession = getSession('READ');
   try {
     const countsRes = await readSession.run(
-      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
-       OPTIONAL MATCH (n)-[:LINKS_TO]->(target:Note)<-[:OWNS]-(u)
+      `MATCH (u:User {id: $userId})
+       OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
        OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
-       WITH count(DISTINCT n) AS totalNotes,
+       WITH u,
+            count(DISTINCT n) AS totalNotes,
             count(DISTINCT CASE WHEN n.isStub = true THEN n END) AS stubs,
             count(DISTINCT CASE WHEN n.isStub = false THEN n END) AS realNotes,
             count(DISTINCT t) AS tags
 
        OPTIONAL MATCH (u)-[:OWNS]->(source:Note)-[r:LINKS_TO]->(dest:Note)<-[:OWNS]-(u)
-       WITH totalNotes, stubs, realNotes, tags, count(DISTINCT r) AS edges
+       WITH u, totalNotes, stubs, realNotes, tags, count(DISTINCT r) AS edges
 
        OPTIONAL MATCH (u)-[:OWNS]->(orphan:Note)
        WHERE NOT exists { (orphan)-[:LINKS_TO]-() }
