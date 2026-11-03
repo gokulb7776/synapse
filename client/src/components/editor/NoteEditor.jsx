@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import MarkdownPreview from './MarkdownPreview.jsx';
 import WikiLinkAutocomplete from './WikiLinkAutocomplete.jsx';
+import BacklinksSidebar from './BacklinksSidebar.jsx';
 import { useAutosave } from '../../hooks/useNotes.js';
 import './editor.css';
 
@@ -8,6 +10,7 @@ import './editor.css';
  * Note editor with textarea, live markdown preview, autosave, and [[ autocomplete.
  */
 export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) {
+  const navigate = useNavigate();
   const [title, setTitle] = useState(note?.title || '');
   const [body, setBody] = useState(note?.body || '');
   const [showAutocomplete, setShowAutocomplete] = useState(false);
@@ -129,8 +132,24 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
           placeholder="Untitled note"
           aria-label="Note title"
         />
-        <div className={`save-status save-status--${saveStatus}`}>
-          {saveStatusLabel[saveStatus]}
+        <div className="editor-header-actions">
+          <div className={`save-status save-status--${saveStatus}`}>
+            {saveStatusLabel[saveStatus]}
+          </div>
+          {note?.id && (
+            <button
+              className="btn-graph-link"
+              onClick={() => navigate(`/app/graph?center=${note.id}`)}
+              title="Explore note connections in Graph"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="6" cy="6" r="3"/>
+                <circle cx="18" cy="18" r="3"/>
+                <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>
+              </svg>
+              <span>Graph</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -164,6 +183,8 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
           <MarkdownPreview body={body} onLinkClick={onNavigate} />
         </div>
       </div>
+
+      <BacklinksSidebar noteId={note?.id} onNavigate={onNavigate} />
     </div>
   );
 }

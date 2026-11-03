@@ -4,7 +4,7 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { getSession } from '../config/neo4j.js';
-import { parseNote, normalizeTitle, rewriteWikiLinks } from '../utils/parser.js';
+import { parseNote, normalizeTitle, rewriteWikiLinks, extractSnippet } from '../utils/parser.js';
 import { diffLinks, diffTags } from './linkSyncService.js';
 
 /**
@@ -334,21 +334,32 @@ export async function getBacklinks(userId, noteId) {
     // Verify ownership
     const check = await session.run(
       `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
-       RETURN n.id AS id`,
+       RETURN n.id AS id, n.title AS title`,
       { userId, noteId }
     );
     if (check.records.length === 0) {
       return { error: 'Note not found', status: 404 };
     }
+    const targetTitle = check.records[0].get('title');
 
     const result = await session.run(
       `MATCH (u:User {id: $userId})-[:OWNS]->(source:Note)-[:LINKS_TO]->(n:Note {id: $noteId})
-       RETURN source { .id, .title, .isStub, .updatedAt } AS note
+       RETURN source { .id, .title, .isStub, .updatedAt, .body } AS note
        ORDER BY source.updatedAt DESC`,
       { userId, noteId }
     );
 
-    const backlinks = result.records.map(r => formatNote(r.get('note')));
+    const backlinks = result.records.map(r => {
+      const note = r.get('note');
+      const snippet = extractSnippet(note.body, targetTitle);
+      return {
+        id: note.id,
+        title: note.title,
+        isStub: Boolean(note.isStub),
+        updatedAt: note.updatedAt ? (typeof note.updatedAt.toString === 'function' ? note.updatedAt.toString() : note.updatedAt) : null,
+        snippet,
+      };
+    });
     return { backlinks };
   } finally {
     await session.close();

@@ -100,6 +100,18 @@ export const notesApi = {
   },
 };
 
+// ─── Graph API ──────────────────────────────────────────────────
+
+export const graphApi = {
+  get(params = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([_, v]) => v !== undefined && v !== null && v !== '')
+    );
+    const query = new URLSearchParams(cleanParams).toString();
+    return request(`/graph${query ? `?${query}` : ''}`);
+  },
+};
+
 // ─── Health API ─────────────────────────────────────────────────
 
 export const healthApi = {

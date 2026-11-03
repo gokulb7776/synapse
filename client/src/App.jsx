@@ -6,6 +6,7 @@ import SignupPage from './components/auth/SignupPage.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import GraphPage from './pages/GraphPage.jsx';
 
 export default function App() {
   return (
@@ -28,7 +29,7 @@ export default function App() {
           >
             <Route index element={<DashboardPage />} />
             <Route path="note/:noteId" element={<DashboardPage />} />
-            <Route path="graph" element={<div style={{ padding: 24, color: 'var(--text-muted)' }}>Graph view coming in Phase 2</div>} />
+            <Route path="graph" element={<GraphPage />} />
           </Route>
 
           {/* Catch-all */}

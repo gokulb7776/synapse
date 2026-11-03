@@ -22,6 +22,10 @@ const noteServiceSource = readFileSync(
   resolve(__dirname, '../src/services/noteService.js'),
   'utf-8'
 );
+const graphServiceSource = readFileSync(
+  resolve(__dirname, '../src/services/graphService.js'),
+  'utf-8'
+);
 
 describe('Auth isolation — Cypher query scoping', () => {
   // Extract all Cypher queries from noteService (template literals with MATCH)
@@ -158,5 +162,36 @@ describe('Auth isolation — API route protection', () => {
     expect(routesSource).not.toContain('req.body.userId');
     expect(routesSource).not.toContain('req.query.userId');
     expect(routesSource).not.toContain('req.params.userId');
+  });
+});
+
+describe('Auth isolation — Graph service and routes', () => {
+  const graphQueries = (graphServiceSource.match(/`[^`]*MATCH[^`]*`/gs) || []).map(q => q.replace(/`/g, '').trim());
+  const graphRoutesSource = readFileSync(
+    resolve(__dirname, '../src/routes/graph.js'),
+    'utf-8'
+  );
+
+  it('graphService contains MATCH queries to test', () => {
+    expect(graphQueries.length).toBeGreaterThan(0);
+  });
+
+  it('every MATCH query in graphService scopes through User OWNS', () => {
+    for (const query of graphQueries) {
+      const hasOwnerScope = query.includes('User {id: $userId}') && query.includes('OWNS');
+      expect(hasOwnerScope, `Graph query does not scope through OWNS:\n${query}`).toBe(true);
+    }
+  });
+
+  it('graph router applies requireAuth middleware', () => {
+    expect(graphRoutesSource).toContain('requireAuth');
+    expect(graphRoutesSource).toContain('router.use(requireAuth)');
+  });
+
+  it('graph route passes req.user.id and does not accept client-provided userId', () => {
+    expect(graphRoutesSource).toContain('req.user.id');
+    expect(graphRoutesSource).not.toContain('req.body.userId');
+    expect(graphRoutesSource).not.toContain('req.query.userId');
+    expect(graphRoutesSource).not.toContain('req.params.userId');
   });
 });

@@ -52,13 +52,20 @@ export default function DashboardPage() {
     }
   }, [deleteNote, noteId, navigate]);
 
-  const handleNavigateToNote = useCallback((title) => {
-    // Find note by title (case-insensitive)
-    const target = notes.find(
-      n => n.title?.toLowerCase() === title.toLowerCase()
+  const handleNavigateToNote = useCallback((target) => {
+    if (!target) return;
+    const byId = notes.find(n => n.id === target);
+    if (byId) {
+      navigate(`/app/note/${byId.id}`);
+      return;
+    }
+    const byTitle = notes.find(
+      n => n.title?.toLowerCase() === target.toLowerCase()
     );
-    if (target) {
-      navigate(`/app/note/${target.id}`);
+    if (byTitle) {
+      navigate(`/app/note/${byTitle.id}`);
+    } else {
+      navigate(`/app/note/${target}`);
     }
   }, [notes, navigate]);
 

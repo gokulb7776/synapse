@@ -59,6 +59,12 @@ describe('HTTP Route Security & Auth Middleware', () => {
     expect(res.status).toBe(401);
     expect(res.body.error).toMatch(/invalid or expired/i);
   });
+
+  it('returns 401 on /graph when Authorization header is missing', async () => {
+    const res = await request(app).get('/graph');
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatch(/missing or invalid/i);
+  });
 });
 
 describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Database)', { timeout: 15000 }, () => {
@@ -128,6 +134,15 @@ describe.skipIf(!isLiveDbConfigured)('HTTP-Level Multi-User Isolation (Live Data
   it('User B gets 404 when fetching backlinks for User A note via GET /notes/:id/backlinks', async () => {
     const res = await request(app)
       .get(`/notes/${userANoteId}/backlinks`)
+      .set('Authorization', 'Bearer valid-token-user-b');
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toMatch(/not found/i);
+  });
+
+  it('User B gets 404 on /graph with center=userANoteId', async () => {
+    const res = await request(app)
+      .get(`/graph?center=${userANoteId}`)
       .set('Authorization', 'Bearer valid-token-user-b');
 
     expect(res.status).toBe(404);

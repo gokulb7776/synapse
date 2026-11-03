@@ -140,3 +140,57 @@ function extractTags(text) {
 
   return tags;
 }
+
+/**
+ * Extract a short context snippet surrounding a wiki link to targetTitle.
+ * Returns around contextRadius chars on either side with ellipsis if trimmed.
+ * @param {string} body - The raw markdown body of the linking note
+ * @param {string} targetTitle - The title of the linked note
+ * @param {number} [contextRadius=40] - Approximate characters before/after the link
+ * @returns {string} The snippet with the link in context
+ */
+export function extractSnippet(body, targetTitle, contextRadius = 40) {
+  if (!body || typeof body !== 'string' || !targetTitle) return '';
+
+  const escaped = targetTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`\\[\\[${escaped}(?:\\|[^\\]]+)?\\]\\]`, 'i');
+  const match = regex.exec(body);
+
+  if (!match) {
+    const clean = body.replace(/\s+/g, ' ').trim();
+    if (clean.length <= contextRadius * 2) return clean;
+    const cut = clean.lastIndexOf(' ', contextRadius * 2);
+    const end = cut > 0 ? cut : contextRadius * 2;
+    return clean.slice(0, end).trim() + ' …';
+  }
+
+  const matchStart = match.index;
+  const matchEnd = match.index + match[0].length;
+
+  if (body.length <= contextRadius * 2 + match[0].length) {
+    return body.replace(/\s+/g, ' ').trim();
+  }
+
+  let start = Math.max(0, matchStart - contextRadius);
+  let end = Math.min(body.length, matchEnd + contextRadius);
+
+  if (start > 0) {
+    const spaceIdx = body.indexOf(' ', start);
+    if (spaceIdx !== -1 && spaceIdx < matchStart) {
+      start = spaceIdx + 1;
+    }
+  }
+  if (end < body.length) {
+    const spaceIdx = body.lastIndexOf(' ', end);
+    if (spaceIdx !== -1 && spaceIdx > matchEnd) {
+      end = spaceIdx;
+    }
+  }
+
+  const prefix = start > 0 ? '… ' : '';
+  const suffix = end < body.length ? ' …' : '';
+  const snippet = body.slice(start, end).replace(/\s+/g, ' ').trim();
+
+  return prefix + snippet + suffix;
+}
+

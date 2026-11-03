@@ -32,3 +32,18 @@ Every Cypher query in `noteService.js` is scoped through `(:User {id: $userId})-
 
 ## D11: Autosave debounce at 800ms
 Autosave uses an 800ms debounce to avoid firing on every keystroke. It also compares against the last saved state to skip no-op saves. Failed saves show an error indicator.
+
+## D12: Dynamic Node Degree Calculation and Sizing
+Graph node size is computed dynamically as `Math.max(18, Math.min(54, 18 + degree * 4.5))`. Degree is calculated in Cypher by matching `(n)-[:LINKS_TO]-(other:Note)<-[:OWNS]-(u)`, ensuring undirected connection degree is scoped strictly to notes owned by the caller.
+
+## D13: Context Snippet Extraction for Backlinks
+`extractSnippet(body, targetTitle, contextRadius)` identifies the exact `[[Target]]` or `[[Target|alias]]` link in the source note's body, snaps to word boundaries, and adds leading/trailing ellipsis (`…`) if trimmed. If the entire body is within the context window, the full body is preserved cleanly.
+
+## D14: Server-Side Node Truncation with LIMIT + 1 Strategy
+The `/graph` endpoint queries `maxNodes + 1` from Neo4j. If `records.length > maxNodes`, `truncated: true` is returned and only the top `maxNodes` (sorted by `degree DESC, title ASC`) are retained. This preserves the most connected core of the graph while preventing unbounded memory consumption.
+
+## D15: Two-Way Edge Scoping
+Edges in `/graph` are retrieved with `WHERE source.id IN $nodeIds AND target.id IN $nodeIds` under `(:User {id: $userId})-[:OWNS]->(source)` and `(target)<-[:OWNS]-(u)`. This guarantees Cytoscape never encounters missing source or target references, eliminating layout rendering glitches.
+
+## D16: Cypher Query State Preservation for Phase 3
+The backend returns the exact normalized Cypher query string used for each graph execution, which the frontend preserves in component state and attaches to `window.__KG_ACTIVE_CYPHER__` for instant access by the upcoming Phase 3 Query Inspector.

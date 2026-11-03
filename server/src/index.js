@@ -9,6 +9,7 @@ import rateLimit from 'express-rate-limit';
 import { verifyConnection, closeDriver } from './config/neo4j.js';
 import notesRouter from './routes/notes.js';
 import healthRouter from './routes/health.js';
+import graphRouter from './routes/graph.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -39,6 +40,7 @@ app.use(limiter);
 
 app.use('/health', healthRouter);
 app.use('/notes', notesRouter);
+app.use('/graph', graphRouter);
 
 // ─── Error handler ───────────────────────────────────────────────
 

@@ -15,24 +15,17 @@
 - [x] Security: helmet, express-rate-limit, 1mb body limit, Firebase private key `\n` normalization
 - [x] `.env` files created from templates and verified ignored in git
 
-## Phase 2 (Ready to Start)
-- [ ] Backend: GET /graph?tag=&depth=&center=&orphans= (nodes: id, title, isStub, degree, tags; cap 300; truncated flag)
-- [ ] Backend: GET /notes/:id/backlinks with linking context snippet
-- [ ] Backend: Integration tests for graph endpoint & backlinks with multi-user isolation
-- [ ] Frontend: Cytoscape.js + cytoscape-fcose graph view styled with Vesper.ai tokens
-- [ ] Frontend: Interactions (hover highlight neighbors/dim rest, click node opens note, node size by degree)
-- [ ] Frontend: Filters (tag selector, depth slider, orphan toggle)
-- [ ] Frontend: Controls (zoom in/out/fit, load more on truncation)
-- [ ] Frontend: Backlinks sidebar in editor view with click-through navigation
-- [ ] Frontend: Loading, empty, and error states; responsive mobile layout
-- [ ] State: Store active Cypher query for Phase 3 Query Inspector
-
-## Phase 2
-- [ ] Graph view (Cytoscape + fcose)
-- [ ] Filters: tag, depth slider, orphan toggle
-- [ ] Backlinks sidebar
-- [ ] Hover/click graph interactions
-- [ ] Node size by degree
+## Phase 2 (Completed & Verified)
+- [x] Backend: GET /graph?tag=&depth=&center=&orphans= (nodes: id, title, isStub, degree, tags; cap 300; truncated flag; scoped OWNS)
+- [x] Backend: GET /notes/:id/backlinks with linking context snippet around [[wiki link]]
+- [x] Backend: Integration tests for graph endpoint & backlinks with multi-user auth isolation (124/124 tests pass)
+- [x] Frontend: Cytoscape.js + cytoscape-fcose graph view styled with Vesper.ai tokens
+- [x] Frontend: Interactions (hover highlight neighbors/dim rest, click node opens note, node size by degree)
+- [x] Frontend: Filters (tag selector, depth slider, orphan toggle, center note indicator)
+- [x] Frontend: Controls (zoom in/out/fit, load more on truncation)
+- [x] Frontend: Backlinks sidebar in editor view with context snippets and click-through navigation
+- [x] Frontend: Loading, empty, and error states; responsive mobile layout
+- [x] State: Store active Cypher query for Phase 3 Query Inspector (exposed on window & local state)
 
 ## Phase 3
 - [ ] Shortest path mode

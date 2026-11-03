@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseNote, normalizeTitle, rewriteWikiLinks } from '../src/utils/parser.js';
+import { parseNote, normalizeTitle, rewriteWikiLinks, extractSnippet } from '../src/utils/parser.js';
 
 // ─── normalizeTitle ──────────────────────────────────────────────
 
@@ -347,5 +347,48 @@ describe('rewriteWikiLinks', () => {
     const body = 'Links: [[Unrelated]] and [[Target]]';
     const res = rewriteWikiLinks(body, 'Target', 'Target Renamed');
     expect(res).toBe('Links: [[Unrelated]] and [[Target Renamed]]');
+  });
+});
+
+// ─── extractSnippet ──────────────────────────────────────────────
+
+describe('extractSnippet', () => {
+  it('extracts snippet around exact wiki link', () => {
+    const body = 'In modern computer science, [[Quantum Computing]] is revolutionizing key cryptographic algorithms.';
+    const snippet = extractSnippet(body, 'Quantum Computing', 20);
+    expect(snippet).toContain('[[Quantum Computing]]');
+    expect(snippet.startsWith('…') || snippet.includes('computer science')).toBe(true);
+  });
+
+  it('extracts snippet for aliased link', () => {
+    const body = 'We researched [[Quantum Computing|QC]] and found interesting properties.';
+    const snippet = extractSnippet(body, 'Quantum Computing', 30);
+    expect(snippet).toContain('[[Quantum Computing|QC]]');
+  });
+
+  it('matches link case-insensitively', () => {
+    const body = 'We researched [[quantum computing]] and found interesting properties.';
+    const snippet = extractSnippet(body, 'Quantum Computing', 30);
+    expect(snippet).toContain('[[quantum computing]]');
+  });
+
+  it('handles link at the start or end of text cleanly', () => {
+    const startBody = '[[Quantum Computing]] is the beginning of an extremely long and detailed research paper covering topics in modern quantum information physics.';
+    expect(extractSnippet(startBody, 'Quantum Computing', 20)).toBe('[[Quantum Computing]] is the beginning of …');
+
+    const endBody = 'This note concludes with [[Quantum Computing]]';
+    expect(extractSnippet(endBody, 'Quantum Computing', 20)).toBe('This note concludes with [[Quantum Computing]]');
+  });
+
+  it('returns fallback snippet if link not explicitly found in body', () => {
+    const body = 'General notes without an explicit link syntax.';
+    const snippet = extractSnippet(body, 'Target Note', 15);
+    expect(snippet).toBe('General notes without an …');
+  });
+
+  it('handles empty or missing parameters safely', () => {
+    expect(extractSnippet('', 'Target')).toBe('');
+    expect(extractSnippet(null, 'Target')).toBe('');
+    expect(extractSnippet('Some body', '')).toBe('');
   });
 });
