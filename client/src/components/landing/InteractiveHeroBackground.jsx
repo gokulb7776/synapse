@@ -60,7 +60,7 @@ void main() {
   baseUV = (baseUV - 0.5) / PARALLAX_SCALE + 0.5;
   baseUV += u_parallax;
 
-  // 3. Pointer Lens & Ripple (reduced amp, decays cleanly)
+  // 3. Pointer Lens & Ripple
   vec2 aspectVec = vec2(screenAspect, 1.0);
   vec2 toPointer = (uv - u_pointer) * aspectVec;
   float pointerDist = length(toPointer);
@@ -76,7 +76,7 @@ void main() {
     lensDisplace = (dir / aspectVec) * displaceAmt;
   }
 
-  // 4. Click / Tap Expanding Refraction Ring (1.2s duration, 50% brightness)
+  // 4. Click / Tap Expanding Refraction Ring
   vec2 clickDisplace = vec2(0.0);
   if (u_clickProgress >= 0.0 && u_clickProgress < 1.0) {
     vec2 toClick = (uv - u_clickOrigin) * aspectVec;
@@ -99,13 +99,20 @@ void main() {
   vec4 sampleA = texture(u_texA, finalUV);
   vec4 sampleB = texture(u_texB, finalUV);
 
-  // 6. Non-repeating blend
-  vec3 screenMix = 1.0 - (1.0 - sampleA.rgb) * (1.0 - sampleB.rgb);
-  vec3 lightenMix = max(sampleA.rgb, sampleB.rgb);
-  vec3 combinedStream = mix(lightenMix, screenMix, 0.5);
-  vec3 videoColor = mix(sampleA.rgb, combinedStream, u_blendWeight);
+  // 6. Anti-haze Stream Blend: Weighted average (82%) with restrained screen component (18%)
+  // Prevents milky midtones by keeping dark levels grounded
+  vec3 avgStream = mix(sampleA.rgb, sampleB.rgb, 0.5);
+  vec3 screenStream = 1.0 - (1.0 - sampleA.rgb) * (1.0 - sampleB.rgb);
+  vec3 cleanBlend = mix(avgStream, screenStream, 0.18);
+  vec3 videoColor = mix(sampleA.rgb, cleanBlend, u_blendWeight);
 
-  // 7. Cursor Glow: Multiplicative with video luma, nearly neutral tint (#e8ecf5)
+  // 7. Brightness, Contrast & Tone Mapping:
+  // Lower exposure ~12% (0.88x), suppress noise floor, soft S-curve highlight rolloff
+  vec3 exposed = videoColor * 0.88;
+  vec3 contrastCurve = pow(max(vec3(0.0), exposed), vec3(1.12));
+  videoColor = 1.0 - exp(-contrastCurve * 1.16);
+
+  // 8. Cursor Glow: Multiplicative with video luma, nearly neutral tint (#e8ecf5)
   // Pure black is never lifted; peak added brightness stays under ~0.08
   if (u_glowActive > 0.001) {
     float falloff = smoothstep(u_glowRadius, 0.0, pointerDist);
@@ -115,19 +122,19 @@ void main() {
     videoColor += neutralTint * glow;
   }
 
-  // 8. Legibility: Attenuation mask over hero copy block
+  // 9. Legibility: Attenuation mask over hero copy block
   vec2 textCenter = vec2(0.5, 0.58);
   vec2 textDiff = (uv - textCenter) * vec2(1.0, 1.35);
   float textDist = length(textDiff);
   float textDim = smoothstep(0.18, 0.52, textDist);
   float textMask = mix(0.35, 1.0, textDim);
 
-  // 9. Soft Edge Vignette
+  // 10. Soft Edge Vignette
   vec2 vigCoord = (v_uv - 0.5) * vec2(screenAspect > 1.0 ? 1.0 : screenAspect, screenAspect > 1.0 ? 1.0 / screenAspect : 1.0);
   float vigDist = length(vigCoord);
   float vignette = smoothstep(0.72, 0.32, vigDist);
 
-  // 10. Output Color with optional Red Debug Mask Overlay
+  // 11. Output Color with optional Red Debug Mask Overlay
   vec3 finalColor = videoColor * textMask * vignette;
   if (u_debugMask > 0.5) {
     float maskIntensity = 1.0 - textDim;
@@ -337,7 +344,6 @@ export default function InteractiveHeroBackground() {
       dirtyB = true;
     }
 
-    // ─── Interaction State: Exact pointer location, speed-driven glow ───────
     let pointer = { x: 0.5, y: 0.5 };
     let lastPointerPos = { x: 0.5, y: 0.5 };
     let lastMoveTime = 0;
@@ -387,9 +393,8 @@ export default function InteractiveHeroBackground() {
       const dx = (x - lastPointerPos.x) * (vw / vh);
       const dy = y - lastPointerPos.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const speed = dist / (dt * 0.001); // normalized speed
+      const speed = dist / (dt * 0.001);
 
-      // Glow ramps up with pointer motion, capped at 1.0
       const targetGlow = Math.min(1.0, speed * 0.5 + 0.15);
       glowActive = Math.max(glowActive, targetGlow);
 
@@ -404,7 +409,7 @@ export default function InteractiveHeroBackground() {
     };
 
     const handlePointerLeave = () => {
-      glowActive = 0.0; // Immediately zero when pointer leaves window
+      glowActive = 0.0;
       targetParallax = { x: 0, y: 0 };
     };
 
@@ -489,7 +494,6 @@ export default function InteractiveHeroBackground() {
       const dtSec = Math.max(0.001, delta * 0.001);
       const tSec = (now - startTime) * 0.001;
 
-      // Glow decay: eases to zero within ~0.5s once pointer stops
       if (now - lastMoveTime > 30) {
         glowActive = Math.max(0.0, glowActive - dtSec / GLOW_DECAY);
       }
@@ -545,7 +549,6 @@ export default function InteractiveHeroBackground() {
       currentParallax.x += (targetParallax.x - currentParallax.x) * 0.05;
       currentParallax.y += (targetParallax.y - currentParallax.y) * 0.05;
 
-      // Click refraction ring: 1.2s decay
       let clickProgress = -1.0;
       if (clickStartTime > 0) {
         const elapsed = (now - clickStartTime) / 1200.0;
@@ -563,7 +566,7 @@ export default function InteractiveHeroBackground() {
 
       gl.uniform1f(uLocs.blendWeight, blendWeight);
       gl.uniform2f(uLocs.resolution, canvas.width, canvas.height);
-      gl.uniform2f(uLocs.pointer, pointer.x, pointer.y); // Exact cursor position, no trailing blob
+      gl.uniform2f(uLocs.pointer, pointer.x, pointer.y);
       gl.uniform1f(uLocs.glowActive, glowActive);
       gl.uniform1f(uLocs.glowRadius, GLOW_RADIUS);
       gl.uniform1f(uLocs.glowStrength, GLOW_STRENGTH);
