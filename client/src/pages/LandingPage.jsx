@@ -221,11 +221,14 @@ export default function LandingPage() {
               <circle cx="17.7" cy="10" r="1.7" fill="#111" />
               <circle cx="22.7" cy="10" r="1.7" fill="#111" />
               <ellipse cx="20.2" cy="12.2" rx="1.2" ry="0.8" fill="#111" />
-              <path d="M18.2 14c.7 1.1 3.3 1.1 4 0" stroke="#111" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+              <path d="M18.2 14c.7 1.1 3.3 1.1 4 0" stroke="#111" strokeWidth="1.3" strokeLinecap="round" fill="none" />
 
-              {/* Avatar 3: Orange with white 'e' */}
-              <circle cx="30.2" cy="11" r="9.2" fill="#f26b1d" />
-              <text x="30.2" y="15.1" fontFamily="'Inter', sans-serif" fontWeight="700" fontSize="12.5" fill="#ffffff" textAnchor="middle">e</text>
+              {/* Avatar 3: Neutral charcoal avatar (matches team family) */}
+              <circle cx="30.2" cy="11" r="9.2" fill="#363636" />
+              <ellipse cx="30.2" cy="12.2" rx="4.15" ry="3.7" fill="#e8e8e8" />
+              <circle cx="28.9" cy="11.5" r="0.7" fill="#1a1a1a" />
+              <circle cx="31.5" cy="11.5" r="0.7" fill="#1a1a1a" />
+              <path d="M29.2 13.6c.6.6 1.4.6 2 0" stroke="#1a1a1a" strokeWidth="1.1" strokeLinecap="round" fill="none" />
             </svg>
             <span>180+ operational teams onboarded</span>
           </div>
