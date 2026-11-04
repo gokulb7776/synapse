@@ -40,6 +40,8 @@ uniform vec2 u_clickOrigin;       // click position
 uniform float u_clickProgress;    // 0 to 1 (active when < 1.0)
 uniform float u_ripplePhase;      // continuous ripple phase
 uniform float u_debugMask;        // 1.0 to show attenuation mask in red, 0.0 otherwise
+uniform vec2 u_maskCenter;        // real layout bounding center in UV space
+uniform vec2 u_maskHalfSize;      // real layout bounding half size + padding in UV space
 
 void main() {
   vec2 uv = v_uv;
@@ -100,7 +102,6 @@ void main() {
   vec4 sampleB = texture(u_texB, finalUV);
 
   // 6. Anti-haze Stream Blend: Weighted average (82%) with restrained screen component (18%)
-  // Prevents milky midtones by keeping dark levels grounded
   vec3 avgStream = mix(sampleA.rgb, sampleB.rgb, 0.5);
   vec3 screenStream = 1.0 - (1.0 - sampleA.rgb) * (1.0 - sampleB.rgb);
   vec3 cleanBlend = mix(avgStream, screenStream, 0.18);
@@ -122,12 +123,12 @@ void main() {
     videoColor += neutralTint * glow;
   }
 
-  // 9. Legibility: Attenuation mask over hero copy block
-  vec2 textCenter = vec2(0.5, 0.58);
-  vec2 textDiff = (uv - textCenter) * vec2(1.0, 1.35);
-  float textDist = length(textDiff);
-  float textDim = smoothstep(0.18, 0.52, textDist);
-  float textMask = mix(0.35, 1.0, textDim);
+  // 9. Dynamic Text Legibility Mask from real DOM layout bounding rect
+  // Elliptical falloff around hero copy block, dims to ~30% brightness at center
+  vec2 maskDiff = (uv - u_maskCenter) / max(vec2(0.001), u_maskHalfSize);
+  float maskDist = length(maskDiff);
+  float textDim = smoothstep(0.65, 1.55, maskDist);
+  float textMask = mix(0.30, 1.0, textDim);
 
   // 10. Soft Edge Vignette
   vec2 vigCoord = (v_uv - 0.5) * vec2(screenAspect > 1.0 ? 1.0 : screenAspect, screenAspect > 1.0 ? 1.0 / screenAspect : 1.0);
@@ -257,6 +258,8 @@ export default function InteractiveHeroBackground() {
       clickProgress: gl.getUniformLocation(program, 'u_clickProgress'),
       ripplePhase: gl.getUniformLocation(program, 'u_ripplePhase'),
       debugMask: gl.getUniformLocation(program, 'u_debugMask'),
+      maskCenter: gl.getUniformLocation(program, 'u_maskCenter'),
+      maskHalfSize: gl.getUniformLocation(program, 'u_maskHalfSize'),
     };
 
     function setupTexture(textureUnit) {
@@ -360,6 +363,37 @@ export default function InteractiveHeroBackground() {
     let debugMask = false;
     let singleStreamMode = false;
 
+    // ─── Real Layout Text Mask Measurement ──────────────────────────────────
+    let maskCenter = { x: 0.5, y: 0.38 };
+    let maskHalfSize = { x: 0.34, y: 0.22 };
+
+    const updateTextMaskBounds = () => {
+      const copyEl = document.querySelector('.hero-copy');
+      const vw = window.innerWidth || 1;
+      const vh = window.innerHeight || 1;
+      if (copyEl) {
+        const rect = copyEl.getBoundingClientRect();
+        // UV space: y is flipped (0.0 bottom, 1.0 top)
+        const centerX = (rect.left + rect.right) * 0.5 / vw;
+        const centerY = 1.0 - ((rect.top + rect.bottom) * 0.5 / vh);
+        const halfW = (rect.width * 0.5 / vw) + 0.08;
+        const halfH = (rect.height * 0.5 / vh) + 0.07;
+        maskCenter = {
+          x: Math.max(0.1, Math.min(0.9, centerX)),
+          y: Math.max(0.1, Math.min(0.9, centerY)),
+        };
+        maskHalfSize = {
+          x: Math.max(0.18, halfW),
+          y: Math.max(0.14, halfH),
+        };
+      }
+    };
+
+    updateTextMaskBounds();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(updateTextMaskBounds).catch(() => {});
+    }
+
     const jumpToSeam = () => {
       if (videoA && videoA.duration && !isNaN(videoA.duration)) {
         videoA.currentTime = Math.max(0, videoA.duration - 0.3);
@@ -441,6 +475,7 @@ export default function InteractiveHeroBackground() {
         canvas.height = h;
         gl.viewport(0, 0, w, h);
       }
+      updateTextMaskBounds();
     };
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
@@ -451,6 +486,7 @@ export default function InteractiveHeroBackground() {
         videoA.play().catch(() => {});
         if (!singleStreamMode) videoB.play().catch(() => {});
         lastFrameTimestamp = performance.now();
+        updateTextMaskBounds();
       } else {
         videoA.pause();
         videoB.pause();
@@ -577,6 +613,8 @@ export default function InteractiveHeroBackground() {
       gl.uniform1f(uLocs.clickProgress, clickProgress);
       gl.uniform1f(uLocs.ripplePhase, tSec);
       gl.uniform1f(uLocs.debugMask, debugMask ? 1.0 : 0.0);
+      gl.uniform2f(uLocs.maskCenter, maskCenter.x, maskCenter.y);
+      gl.uniform2f(uLocs.maskHalfSize, maskHalfSize.x, maskHalfSize.y);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
