@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import './interactive-bg.css';
 
+// ─── Tunable Shader & Interaction Constants ─────────────────────────────────
+export const GLOW_RADIUS = 0.09;       // ~9% of viewport height
+export const GLOW_STRENGTH = 0.075;    // Peak added brightness under ~0.08
+export const GLOW_DECAY = 0.5;         // Eases to zero in ~0.5s once pointer stops
+export const RIPPLE_AMP = 0.008;       // Reduced by ~30%
+export const RING_STRENGTH = 0.011;    // Reduced by ~50%
+
 const VERTEX_SHADER_SRC = `#version 300 es
 in vec2 a_position;
 out vec2 v_uv;
@@ -19,16 +26,20 @@ out vec4 outColor;
 
 uniform sampler2D u_texA;
 uniform sampler2D u_texB;
-uniform float u_blendWeight;
-uniform vec2 u_resolution;
-uniform vec2 u_videoResolution;
-uniform vec2 u_pointer;
-uniform float u_pointerActive;
-uniform vec2 u_parallax;
-uniform vec2 u_clickOrigin;
-uniform float u_clickProgress;
-uniform float u_ripplePhase;
-uniform float u_debugMask;
+uniform float u_blendWeight;      // 0.35 to 0.65 (or 0.0 in single-stream mode)
+uniform vec2 u_resolution;        // canvas width, height
+uniform vec2 u_videoResolution;   // 1920, 1080
+uniform vec2 u_pointer;           // pointer in [0, 1] UV space (exact cursor, no lag)
+uniform float u_glowActive;       // 0 to 1 speed-driven intensity
+uniform float u_glowRadius;       // ~0.09
+uniform float u_glowStrength;     // ~0.075
+uniform float u_rippleAmp;        // ~0.008
+uniform float u_ringStrength;     // ~0.011
+uniform vec2 u_parallax;          // shifted opposite cursor, up to ~0.012
+uniform vec2 u_clickOrigin;       // click position
+uniform float u_clickProgress;    // 0 to 1 (active when < 1.0)
+uniform float u_ripplePhase;      // continuous ripple phase
+uniform float u_debugMask;        // 1.0 to show attenuation mask in red, 0.0 otherwise
 
 void main() {
   vec2 uv = v_uv;
@@ -49,33 +60,33 @@ void main() {
   baseUV = (baseUV - 0.5) / PARALLAX_SCALE + 0.5;
   baseUV += u_parallax;
 
-  // 3. Pointer Lens & Ripple
+  // 3. Pointer Lens & Ripple (reduced amp, decays cleanly)
   vec2 aspectVec = vec2(screenAspect, 1.0);
   vec2 toPointer = (uv - u_pointer) * aspectVec;
   float pointerDist = length(toPointer);
-  float lensRadius = 0.18;
+  float lensRadius = 0.12;
 
   vec2 lensDisplace = vec2(0.0);
-  if (pointerDist < lensRadius && pointerDist > 0.0001 && u_pointerActive > 0.01) {
+  if (pointerDist < lensRadius && pointerDist > 0.0001 && u_glowActive > 0.001) {
     float normDist = pointerDist / lensRadius;
     float ripple = sin(normDist * 12.5 - u_ripplePhase * 4.0) * 0.5 + 0.5;
     float envelope = smoothstep(1.0, 0.0, normDist) * smoothstep(0.0, 0.25, normDist);
-    float displaceAmt = envelope * (0.012 + 0.008 * ripple) * u_pointerActive;
+    float displaceAmt = envelope * (u_rippleAmp + 0.004 * ripple) * u_glowActive;
     vec2 dir = normalize(toPointer);
     lensDisplace = (dir / aspectVec) * displaceAmt;
   }
 
-  // 4. Click / Tap Expanding Refraction Ring
+  // 4. Click / Tap Expanding Refraction Ring (1.2s duration, 50% brightness)
   vec2 clickDisplace = vec2(0.0);
   if (u_clickProgress >= 0.0 && u_clickProgress < 1.0) {
     vec2 toClick = (uv - u_clickOrigin) * aspectVec;
     float clickDist = length(toClick);
     float ringRadius = u_clickProgress * 0.75;
-    float ringWidth = 0.06 * (1.0 - u_clickProgress * 0.4);
+    float ringWidth = 0.05 * (1.0 - u_clickProgress * 0.4);
     float distFromRing = abs(clickDist - ringRadius);
     if (distFromRing < ringWidth && clickDist > 0.001) {
       float ringShape = sin((distFromRing / ringWidth) * 3.14159265);
-      float ringIntensity = (1.0 - u_clickProgress) * 0.022;
+      float ringIntensity = (1.0 - u_clickProgress) * u_ringStrength;
       vec2 clickDir = normalize(toClick);
       clickDisplace = (clickDir / aspectVec) * (ringShape * ringIntensity);
     }
@@ -88,22 +99,23 @@ void main() {
   vec4 sampleA = texture(u_texA, finalUV);
   vec4 sampleB = texture(u_texB, finalUV);
 
-  // 6. Non-repeating blend: Screen + Lighten blend
+  // 6. Non-repeating blend
   vec3 screenMix = 1.0 - (1.0 - sampleA.rgb) * (1.0 - sampleB.rgb);
   vec3 lightenMix = max(sampleA.rgb, sampleB.rgb);
   vec3 combinedStream = mix(lightenMix, screenMix, 0.5);
   vec3 videoColor = mix(sampleA.rgb, combinedStream, u_blendWeight);
 
-  // 7. Cursor Glow
-  if (u_pointerActive > 0.01) {
-    float glowRadius = 0.28;
-    float glowFalloff = smoothstep(glowRadius, 0.0, pointerDist);
-    vec3 coolTint = vec3(0.73, 0.82, 1.0);
-    videoColor += coolTint * (glowFalloff * 0.28 * u_pointerActive);
+  // 7. Cursor Glow: Multiplicative with video luma, nearly neutral tint (#e8ecf5)
+  // Pure black is never lifted; peak added brightness stays under ~0.08
+  if (u_glowActive > 0.001) {
+    float falloff = smoothstep(u_glowRadius, 0.0, pointerDist);
+    float luma = dot(videoColor, vec3(0.2126, 0.7152, 0.0722));
+    float glow = u_glowStrength * falloff * (0.2 + 0.8 * luma) * min(1.0, luma * 12.0) * u_glowActive;
+    vec3 neutralTint = vec3(0.91, 0.925, 0.96); // #e8ecf5
+    videoColor += neutralTint * glow;
   }
 
-  // 8. Legibility: Smooth elliptical attenuation mask over badge, headline, lede & buttons
-  // WebGL UV y is bottom-up: hero text is between 0.35 and 0.72, center at (0.5, 0.58)
+  // 8. Legibility: Attenuation mask over hero copy block
   vec2 textCenter = vec2(0.5, 0.58);
   vec2 textDiff = (uv - textCenter) * vec2(1.0, 1.35);
   float textDist = length(textDiff);
@@ -228,7 +240,11 @@ export default function InteractiveHeroBackground() {
       resolution: gl.getUniformLocation(program, 'u_resolution'),
       videoResolution: gl.getUniformLocation(program, 'u_videoResolution'),
       pointer: gl.getUniformLocation(program, 'u_pointer'),
-      pointerActive: gl.getUniformLocation(program, 'u_pointerActive'),
+      glowActive: gl.getUniformLocation(program, 'u_glowActive'),
+      glowRadius: gl.getUniformLocation(program, 'u_glowRadius'),
+      glowStrength: gl.getUniformLocation(program, 'u_glowStrength'),
+      rippleAmp: gl.getUniformLocation(program, 'u_rippleAmp'),
+      ringStrength: gl.getUniformLocation(program, 'u_ringStrength'),
       parallax: gl.getUniformLocation(program, 'u_parallax'),
       clickOrigin: gl.getUniformLocation(program, 'u_clickOrigin'),
       clickProgress: gl.getUniformLocation(program, 'u_clickProgress'),
@@ -255,6 +271,10 @@ export default function InteractiveHeroBackground() {
     gl.uniform1i(uLocs.texA, 0);
     gl.uniform1i(uLocs.texB, 1);
     gl.uniform2f(uLocs.videoResolution, 1920, 1080);
+    gl.uniform1f(uLocs.glowRadius, GLOW_RADIUS);
+    gl.uniform1f(uLocs.glowStrength, GLOW_STRENGTH);
+    gl.uniform1f(uLocs.rippleAmp, RIPPLE_AMP);
+    gl.uniform1f(uLocs.ringStrength, RING_STRENGTH);
     gl.uniform1f(uLocs.debugMask, 0.0);
 
     function createVideo(startTimeFraction = 0) {
@@ -317,12 +337,15 @@ export default function InteractiveHeroBackground() {
       dirtyB = true;
     }
 
-    let targetPointer = { x: 0.5, y: 0.5 };
-    let currentPointer = { x: 0.5, y: 0.5 };
-    let pointerActive = 0.0;
-    let targetPointerActive = 0.0;
+    // ─── Interaction State: Exact pointer location, speed-driven glow ───────
+    let pointer = { x: 0.5, y: 0.5 };
+    let lastPointerPos = { x: 0.5, y: 0.5 };
+    let lastMoveTime = 0;
+    let glowActive = 0.0;
+
     let targetParallax = { x: 0, y: 0 };
     let currentParallax = { x: 0, y: 0 };
+
     let clickOrigin = { x: 0.5, y: 0.5 };
     let clickStartTime = -999;
     let isVisible = true;
@@ -359,8 +382,21 @@ export default function InteractiveHeroBackground() {
       const x = Math.max(0, Math.min(1, e.clientX / vw));
       const y = Math.max(0, Math.min(1, 1.0 - e.clientY / vh));
 
-      targetPointer = { x, y };
-      targetPointerActive = 1.0;
+      const now = performance.now();
+      const dt = Math.max(1, now - lastMoveTime);
+      const dx = (x - lastPointerPos.x) * (vw / vh);
+      const dy = y - lastPointerPos.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const speed = dist / (dt * 0.001); // normalized speed
+
+      // Glow ramps up with pointer motion, capped at 1.0
+      const targetGlow = Math.min(1.0, speed * 0.5 + 0.15);
+      glowActive = Math.max(glowActive, targetGlow);
+
+      pointer = { x, y };
+      lastPointerPos = { x, y };
+      lastMoveTime = now;
+
       targetParallax = {
         x: (0.5 - x) * 0.012,
         y: (0.5 - y) * 0.012,
@@ -368,7 +404,7 @@ export default function InteractiveHeroBackground() {
     };
 
     const handlePointerLeave = () => {
-      targetPointerActive = 0.0;
+      glowActive = 0.0; // Immediately zero when pointer leaves window
       targetParallax = { x: 0, y: 0 };
     };
 
@@ -450,7 +486,13 @@ export default function InteractiveHeroBackground() {
 
       const delta = now - lastFrameTimestamp;
       lastFrameTimestamp = now;
+      const dtSec = Math.max(0.001, delta * 0.001);
       const tSec = (now - startTime) * 0.001;
+
+      // Glow decay: eases to zero within ~0.5s once pointer stops
+      if (now - lastMoveTime > 30) {
+        glowActive = Math.max(0.0, glowActive - dtSec / GLOW_DECAY);
+      }
 
       frameTimes.push(delta);
       if (frameTimes.length > 180) {
@@ -500,13 +542,10 @@ export default function InteractiveHeroBackground() {
         setCanvasReady(true);
       }
 
-      currentPointer.x += (targetPointer.x - currentPointer.x) * 0.06;
-      currentPointer.y += (targetPointer.y - currentPointer.y) * 0.06;
-      pointerActive += (targetPointerActive - pointerActive) * 0.06;
-
       currentParallax.x += (targetParallax.x - currentParallax.x) * 0.05;
       currentParallax.y += (targetParallax.y - currentParallax.y) * 0.05;
 
+      // Click refraction ring: 1.2s decay
       let clickProgress = -1.0;
       if (clickStartTime > 0) {
         const elapsed = (now - clickStartTime) / 1200.0;
@@ -524,8 +563,12 @@ export default function InteractiveHeroBackground() {
 
       gl.uniform1f(uLocs.blendWeight, blendWeight);
       gl.uniform2f(uLocs.resolution, canvas.width, canvas.height);
-      gl.uniform2f(uLocs.pointer, currentPointer.x, currentPointer.y);
-      gl.uniform1f(uLocs.pointerActive, pointerActive);
+      gl.uniform2f(uLocs.pointer, pointer.x, pointer.y); // Exact cursor position, no trailing blob
+      gl.uniform1f(uLocs.glowActive, glowActive);
+      gl.uniform1f(uLocs.glowRadius, GLOW_RADIUS);
+      gl.uniform1f(uLocs.glowStrength, GLOW_STRENGTH);
+      gl.uniform1f(uLocs.rippleAmp, RIPPLE_AMP);
+      gl.uniform1f(uLocs.ringStrength, RING_STRENGTH);
       gl.uniform2f(uLocs.parallax, currentParallax.x, currentParallax.y);
       gl.uniform2f(uLocs.clickOrigin, clickOrigin.x, clickOrigin.y);
       gl.uniform1f(uLocs.clickProgress, clickProgress);
