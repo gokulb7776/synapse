@@ -6,6 +6,7 @@ import LoginPage from './components/auth/LoginPage.jsx';
 import SignupPage from './components/auth/SignupPage.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
 import LandingPage from './pages/LandingPage.jsx';
+import BrandPage from './pages/BrandPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import GraphPage from './pages/GraphPage.jsx';
 
@@ -17,6 +18,7 @@ export default function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/brand" element={<BrandPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
 

@@ -1,6 +1,6 @@
-# Knowledge Graph Explorer
+# Synapse — Knowledge Graph Explorer
 
-A note-taking app where notes link to each other with `[[wiki links]]` and `#tags`, and the whole knowledge base is explorable as an interactive graph.
+Synapse is an operational AI and knowledge-graph note-taking platform where notes link to each other with `[[wiki links]]` and `#tags`, and the whole knowledge base is explorable as an interactive graph.
 
 ## Architecture
 

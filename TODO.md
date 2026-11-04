@@ -2,7 +2,7 @@
 
 ## Phase 1 (Completed & Verified)
 - [x] Repo scaffold, configs, theme tokens
-- [x] Landing page (Vesper.ai theme — React component)
+- [x] Landing page (Synapse theme — React component)
 - [x] Parser module + unit tests (44 test cases covering code blocks, #headings vs #tags, URLs, case-insensitivity, whitespace)
 - [x] Neo4j connection + db:init script (verified idempotent over 2 consecutive runs)
 - [x] Firebase auth middleware (verifies ID tokens, upserts User)
@@ -19,7 +19,7 @@
 - [x] Backend: GET /graph?tag=&depth=&center=&orphans= (nodes: id, title, isStub, degree, tags; cap 300; truncated flag; scoped OWNS)
 - [x] Backend: GET /notes/:id/backlinks with linking context snippet around [[wiki link]]
 - [x] Backend: Integration tests for graph endpoint & backlinks with multi-user auth isolation (124/124 tests pass)
-- [x] Frontend: Cytoscape.js + cytoscape-fcose graph view styled with Vesper.ai tokens
+- [x] Frontend: Cytoscape.js + cytoscape-fcose graph view styled with Synapse tokens
 - [x] Frontend: Interactions (hover highlight neighbors/dim rest, click node opens note, node size by degree)
 - [x] Frontend: Filters (tag selector, depth slider, orphan toggle, center note indicator)
 - [x] Frontend: Controls (zoom in/out/fit, load more on truncation)

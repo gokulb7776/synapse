@@ -1,0 +1,228 @@
+/* ============================================================
+   Shared Button System — Synapse
+   Variants: primary, secondary (frosted glass), ghost
+   Sizes: md (40px), lg (44px)
+   Border-radius: 10px everywhere
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--btn-radius, 10px);
+  font-family: var(--btn-font-family, "Inter", system-ui, -apple-system, sans-serif);
+  font-weight: var(--btn-font-weight, 500);
+  letter-spacing: var(--btn-letter-spacing, -0.01em);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  vertical-align: middle;
+  transition: background 0.22s ease,
+              border-color 0.22s ease,
+              box-shadow 0.22s ease,
+              color 0.22s ease,
+              transform 0.12s ease,
+              opacity 0.2s ease;
+}
+
+/* ─── Sizes ─────────────────────────────────────────────────── */
+.btn--md {
+  height: var(--btn-h-md, 40px);
+  padding: 0 var(--btn-px-md, 16px);
+  font-size: var(--btn-font-md, 13.5px);
+}
+
+.btn--lg {
+  height: var(--btn-h-lg, 44px);
+  padding: 0 var(--btn-px-lg, 20px);
+  font-size: var(--btn-font-lg, 14px);
+}
+
+/* ─── Content & Spinner ─────────────────────────────────────── */
+.btn-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+  z-index: 2;
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: currentColor;
+  animation: btn-spin 0.65s linear infinite;
+  margin-right: 8px;
+  flex-shrink: 0;
+  display: inline-block;
+  position: relative;
+  z-index: 2;
+}
+
+@keyframes btn-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ─── Primary: Soft white-to-silver gradient + glow on hover ── */
+.btn--primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-color);
+  border: var(--btn-primary-border);
+  box-shadow: var(--btn-primary-shadow);
+}
+
+.btn--primary:hover {
+  background: var(--btn-primary-hover-bg);
+  border-color: #ffffff;
+  box-shadow: var(--btn-primary-hover-shadow);
+  color: #000000;
+}
+
+.btn--primary:active {
+  transform: translateY(1px);
+  box-shadow: var(--btn-primary-active-shadow);
+}
+
+.btn--primary .btn-spinner {
+  border-color: rgba(0, 0, 0, 0.2);
+  border-top-color: #000000;
+}
+
+/* Subtle, short shine sweep (primary only) */
+.btn--primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.35) 48%, transparent 75%);
+  transform: translateX(-130%);
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.btn--primary:hover::after {
+  transform: translateX(130%);
+}
+
+/* ─── Secondary: Frosted Glass (Visible on black & bright canvas) */
+.btn--secondary {
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-color);
+  border: var(--btn-secondary-border);
+  box-shadow: var(--btn-secondary-shadow);
+  backdrop-filter: var(--btn-secondary-blur);
+  -webkit-backdrop-filter: var(--btn-secondary-blur);
+}
+
+.btn--secondary:hover {
+  background: var(--btn-secondary-hover-bg);
+  border-color: var(--btn-secondary-hover-border);
+  box-shadow: var(--btn-secondary-hover-shadow);
+  color: #ffffff;
+}
+
+.btn--secondary:active {
+  transform: translateY(1px);
+  box-shadow: var(--btn-secondary-active-shadow);
+}
+
+/* ─── Ghost: Text only with underline slide on hover ────────── */
+.btn--ghost {
+  background: transparent;
+  color: var(--btn-ghost-color);
+  border: 1px solid transparent;
+  box-shadow: none;
+  position: relative;
+}
+
+.btn--ghost::after {
+  content: "";
+  position: absolute;
+  bottom: 8px;
+  left: var(--btn-px-md, 16px);
+  right: var(--btn-px-md, 16px);
+  height: 1.5px;
+  background: #ffffff;
+  border-radius: 1px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.btn--ghost.btn--lg::after {
+  left: var(--btn-px-lg, 20px);
+  right: var(--btn-px-lg, 20px);
+  bottom: 9px;
+}
+
+.btn--ghost:hover {
+  color: var(--btn-ghost-hover-color);
+}
+
+.btn--ghost:hover::after {
+  transform: scaleX(1);
+}
+
+.btn--ghost:active {
+  transform: translateY(1px);
+}
+
+/* ─── Keyboard Focus-Visible State (2px high-contrast outer ring) */
+.btn:focus-visible {
+  outline: none;
+  box-shadow: var(--btn-focus-ring) !important;
+}
+
+/* ─── Disabled State ────────────────────────────────────────── */
+.btn:disabled,
+.btn.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* ─── Loading State ─────────────────────────────────────────── */
+.btn.is-loading {
+  cursor: wait;
+  pointer-events: none;
+}
+
+/* ─── Touch Targets (Minimum 44px on coarse pointers) ───────── */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ─── Reduced Motion ────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn::after,
+  .btn:active,
+  .btn-spinner {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  .btn--primary::after {
+    display: none !important;
+  }
+}

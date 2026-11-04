@@ -12,3 +12,5 @@ coverage/
 *service-account*.json
 firebase-key*.json
 
+
+/assets-src

@@ -1,323 +1,233 @@
-import { useState } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
-import InteractiveRibbon from '../components/landing/InteractiveRibbon.jsx';
+import { BRAND } from '../brand.js';
 import './landing.css';
+
+const InteractiveHeroBackground = lazy(() => import('../components/landing/InteractiveHeroBackground.jsx'));
 
 export default function LandingPage() {
   const { user } = useAuth();
-  const [activeFaq, setActiveFaq] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
-  const toggleFaq = (idx) => {
-    setActiveFaq(activeFaq === idx ? null : idx);
-  };
+  useEffect(() => {
+    document.title = BRAND.documentTitle;
+  }, []);
+
+  useEffect(() => {
+    // Sync menu-open state to body for scrolling lock if needed
+    if (menuOpen) {
+      document.body.classList.add('menu-open-body');
+    } else {
+      document.body.classList.remove('menu-open-body');
+    }
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+
+    const handleResize = () => {
+      if (window.innerWidth >= 901) setMenuOpen(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+      document.body.classList.remove('menu-open-body');
+    };
+  }, [menuOpen]);
+
+  const toggleMenu = () => setMenuOpen((prev) => !prev);
+  const closeMenu = () => setMenuOpen(false);
+
+  const primaryTarget = user ? '/app' : '/signup';
+  const primaryText = user ? 'Open App' : 'Start for Free';
 
   return (
-    <div className="landing">
-      {/* ─── 3D Cursor-Interactive Ribbon WebGL Canvas ────────────────── */}
-      <InteractiveRibbon />
+    <div className={`landing-wrapper ${menuOpen ? 'menu-open' : ''}`}>
+      {/* ─── 1. Ambient Grain Layer ─────────────────────────────────── */}
+      <div className="grain" aria-hidden="true" />
 
-      {/* ─── Procedural Noise & Ambient Background Glow ───────────────── */}
-      <div className="landing-grain" aria-hidden="true" />
-      <div className="landing-ambient-glow" aria-hidden="true" />
+      {/* ─── 2. Continuous Interactive WebGL2 Background (Lazy-loaded) ─── */}
+      <Suspense
+        fallback={
+          <div
+            className="hero-poster hero-poster--static"
+            style={{ backgroundImage: 'url(/bg/poster.jpg)' }}
+            aria-hidden="true"
+          />
+        }
+      >
+        <InteractiveHeroBackground />
+      </Suspense>
 
-      <div className="landing-page">
-        {/* ─── Header ─────────────────────────────────────────────────── */}
-        <header className="landing-header">
-          <Link to="/" className="landing-logo" aria-label="Vesper.ai">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" className="vesper-logo-svg">
-              <rect x="4" y="3" width="4.5" height="18" rx="2.25" fill="#ffffff" transform="rotate(-18 4 3)" />
-              <rect x="13.5" y="5.5" width="4.5" height="18" rx="2.25" fill="url(#vesper-grad)" transform="rotate(-18 13.5 5.5)" />
-              <defs>
-                <linearGradient id="vesper-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0.3" />
-                </linearGradient>
-              </defs>
+      {/* ─── 3. Page Content Grid ───────────────────────────────────── */}
+      <div className="page">
+        {/* Mobile Backdrop */}
+        <div
+          className="menu-backdrop"
+          id="menu-backdrop"
+          onClick={closeMenu}
+          aria-hidden="true"
+        />
+
+        {/* ─── Header ───────────────────────────────────────────────── */}
+        <header className="header">
+          <Link
+            to="/"
+            className="logo appear appear--scale"
+            style={{ '--d': '0.08s' }}
+            aria-label={BRAND.name}
+            onClick={closeMenu}
+          >
+            <svg className="logo-mark" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <g transform="rotate(-30 12 12)">
+                <circle cx="7.3" cy="3.2" r="1.45" />
+                <rect x="5.5" y="4.7" width="3.6" height="14.6" rx="1.8" />
+                <rect x="14.9" y="4.7" width="3.6" height="14.6" rx="1.8" />
+                <circle cx="16.7" cy="20.8" r="1.45" />
+              </g>
             </svg>
-            <span className="logo-text">Vesper<span className="logo-suffix">.ai</span></span>
+            <span>{BRAND.name}{BRAND.suffix ? <span className="logo-suffix">{BRAND.suffix}</span> : null}</span>
           </Link>
 
-          <nav className="landing-nav" aria-label="Primary Navigation">
-            <a href="#benefits" className="nav-pill">Benefits</a>
-            <a href="#how-it-works" className="nav-pill">How It Works</a>
-            <a href="#faqs" className="nav-pill">FAQs</a>
-            <a href="#pricing" className="nav-pill">Pricing</a>
+          <nav className="nav" id="site-nav" aria-label="Primary">
+            <a href="#benefits" className="nav-pill appear appear--scale" style={{ '--d': '0.16s' }} onClick={closeMenu}>
+              Benefits
+            </a>
+            <a href="#how-it-works" className="nav-pill appear appear--soft" style={{ '--d': '0.28s' }} onClick={closeMenu}>
+              How It Works
+            </a>
+            <a href="#faqs" className="nav-pill appear appear--scale" style={{ '--d': '0.40s' }} onClick={closeMenu}>
+              FAQs
+            </a>
+            <a href="#pricing" className="nav-pill appear appear--soft" style={{ '--d': '0.52s' }} onClick={closeMenu}>
+              Pricing
+            </a>
           </nav>
 
-          <div className="header-actions">
-            <Link to={user ? '/app' : '/signup'} className="btn btn-header-cta">
-              {user ? 'Open App' : 'Start for Free'}
-            </Link>
-          </div>
+          <Link
+            to={primaryTarget}
+            className="btn btn-solid header-cta appear appear--scale"
+            style={{ '--d': '0.34s' }}
+          >
+            {primaryText}
+          </Link>
+
+          <button
+            className="burger appear appear--scale"
+            id="burger-btn"
+            style={{ '--d': '0.34s' }}
+            aria-controls="site-nav"
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            onClick={toggleMenu}
+          >
+            <span className="burger-bar" />
+            <span className="burger-bar" />
+            <span className="burger-bar" />
+          </button>
         </header>
 
-        {/* ─── Hero Section ───────────────────────────────────────────── */}
-        <main className="landing-hero" id="top">
-          <div className="hero-content">
-            {/* Pill Badge */}
-            <div className="hero-badge">
-              <span className="badge-dot" />
-              <span className="badge-text">Operational AI Infrastructure</span>
+        {/* ─── Hero ─────────────────────────────────────────────────── */}
+        <main className="hero" id="top">
+          <div className="hero-copy">
+            <div className="badge appear appear--pop" style={{ '--d': '0.22s' }}>
+              <svg className="badge-star" viewBox="0 0 24 24">
+                <path d="M12 2.6C12.55 2.6 12.88 3.15 13.08 4.7c.62 4.7 1.52 5.6 6.22 6.22 1.55.2 2.1.53 2.1 1.08s-.55.88-2.1 1.08c-4.7.62-5.6 1.52-6.22 6.22-.2 1.55-.53 2.1-1.08 2.1s-.88-.55-1.08-2.1c-.62-4.7-1.52-5.6-6.22-6.22C3.15 12.88 2.6 12.55 2.6 12s.55-.88 2.1-1.08c4.7-.62 5.6-1.52 6.22-6.22C11.12 3.15 11.45 2.6 12 2.6Z" />
+              </svg>
+              <span>Operational AI Infrastructure</span>
             </div>
 
-            {/* Headline matching video typography */}
             <h1 className="hero-h1">
-              <span className="h1-serif">Train AI agents on your</span>
-              <span className="h1-sans">workflows in minutes.</span>
+              <span className="headline-line">
+                <span className="appear appear--mask" style={{ '--d': '0.42s', display: 'inline-block' }}>
+                  Train <em>AI agents</em> on your
+                </span>
+              </span>
+              <span className="headline-line">
+                <span className="appear appear--mask" style={{ '--d': '0.62s', display: 'inline-block' }}>
+                  workflows in minutes.
+                </span>
+              </span>
             </h1>
 
-            {/* Subtitle */}
-            <p className="hero-subtitle">
+            <p className="lede appear appear--soft" style={{ '--d': '0.82s', animationDuration: '1.25s' }}>
               Deploy adaptive AI agents that learn, execute, and scale operational tasks across your business.
             </p>
 
-            {/* CTA Buttons */}
             <div className="hero-actions">
-              <Link to={user ? '/app' : '/signup'} className="btn btn-hero-primary">
-                {user ? 'Open App' : 'Start for Free'}
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
+              <Link
+                to={primaryTarget}
+                className="btn btn-solid btn-hero-solid appear appear--btn"
+                style={{ '--d': '0.96s' }}
+              >
+                {primaryText}
               </Link>
-              <a href="#how-it-works" className="btn btn-hero-secondary">
+              <a
+                href="#demo"
+                className="btn btn-hero-ghost appear appear--side"
+                style={{ '--d': '1.10s' }}
+              >
                 See it in action
               </a>
             </div>
           </div>
         </main>
 
-        {/* ─── Bottom Stats Bar (Matching Video) ──────────────────────── */}
-        <section className="landing-stats" aria-label="Key Metrics">
-          <div className="stat-card">
-            <div className="stat-icon-wrapper">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>
-            </div>
-            <span className="stat-label"><strong>4.2M+</strong> workflows automated</span>
+        {/* ─── Stats Footer ─────────────────────────────────────────── */}
+        <footer className="stats">
+          <div className="stat appear appear--stat" style={{ '--d': '1.12s' }}>
+            <svg className="stat-icon" viewBox="0 0 24 24">
+              <defs>
+                <linearGradient id="g1" x1="3" y1="2" x2="14" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0.38" stopColor="#ffffff" />
+                  <stop offset="0.62" stopColor="#3a3a3a" />
+                </linearGradient>
+                <linearGradient id="g2" x1="3" y1="2" x2="14" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0.38" stopColor="#3a3a3a" />
+                  <stop offset="0.62" stopColor="#ffffff" />
+                </linearGradient>
+              </defs>
+              <rect x="3.4" y="2.6" width="7.2" height="18.8" rx="3.6" fill="url(#g1)" />
+              <rect x="13.4" y="2.6" width="7.2" height="18.8" rx="3.6" fill="url(#g2)" />
+              <rect x="9.2" y="10.9" width="5.6" height="2.2" rx="1.1" fill="#4a4a4a" />
+            </svg>
+            <span>4.2M+ workflows automated</span>
           </div>
 
-          <div className="stat-card">
-            <div className="stat-icon-wrapper">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                <polyline points="17 6 23 6 23 12" />
-              </svg>
-            </div>
-            <span className="stat-label"><strong>92%</strong> reduction in manual operations</span>
+          <div className="stat appear appear--stat" style={{ '--d': '1.28s' }}>
+            <svg className="stat-icon" viewBox="0 0 24 24" fill="none">
+              <rect x="2.4" y="2.4" width="19.2" height="19.2" rx="6.2" fill="#ffffff" />
+              <path d="M12 7.1v7.4M8.15 12.35L12 16.2l3.85-3.85" stroke="#111" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>92% reduction in manual operations</span>
           </div>
 
-          <div className="stat-card">
-            <div className="stat-icon-wrapper">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </div>
-            <span className="stat-label"><strong>180+</strong> operational teams onboarded</span>
-          </div>
-        </section>
+          <div className="stat appear appear--stat" style={{ '--d': '1.44s' }}>
+            <svg className="stat-icon-wide" viewBox="0 0 40 22">
+              {/* Avatar 1: Dark with pale face */}
+              <circle cx="10.2" cy="11" r="9.2" fill="#2b2b2b" />
+              <ellipse cx="10.2" cy="12.1" rx="4.15" ry="3.7" fill="#f4f4f4" />
+              <polygon points="7.2,5 9.2,8 6.5,8" fill="#2b2b2b" />
+              <polygon points="13.2,5 11.2,8 13.9,8" fill="#2b2b2b" />
+              <circle cx="8.9" cy="11.5" r="0.7" fill="#1a1a1a" />
+              <circle cx="11.5" cy="11.5" r="0.7" fill="#1a1a1a" />
 
-        {/* ─── Interactive Workflow & Graph Feature Section ───────────── */}
-        <section className="section-feature" id="benefits">
-          <div className="section-header">
-            <span className="section-tag">ENGINEERING HIGHLIGHTS</span>
-            <h2 className="section-title">Built for mission-critical enterprise autonomy.</h2>
-            <p className="section-desc">
-              Every agent execution connects directly to a persistent, bidirectional knowledge graph ensuring zero hallucination.
-            </p>
-          </div>
+              {/* Avatar 2: White with smile */}
+              <circle cx="20.2" cy="11" r="9.2" fill="#ffffff" />
+              <circle cx="17.7" cy="10" r="1.7" fill="#111" />
+              <circle cx="22.7" cy="10" r="1.7" fill="#111" />
+              <ellipse cx="20.2" cy="12.2" rx="1.2" ry="0.8" fill="#111" />
+              <path d="M18.2 14c.7 1.1 3.3 1.1 4 0" stroke="#111" strokeWidth="1.2" strokeLinecap="round" fill="none" />
 
-          <div className="features-grid">
-            <div className="feature-card">
-              <div className="feature-glow" />
-              <div className="feature-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-              </div>
-              <h3 className="feature-h3">Autonomous Execution Loops</h3>
-              <p className="feature-p">
-                Agents execute multi-step tool calls, parse live environment telemetry, and self-correct unexpected failure modes autonomously.
-              </p>
-            </div>
-
-            <div className="feature-card">
-              <div className="feature-glow" />
-              <div className="feature-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
-              </div>
-              <h3 className="feature-h3">Knowledge Graph Memory</h3>
-              <p className="feature-p">
-                Context is stored as structured Neo4j property graph nodes. Bidirectional wiki links index organizational intelligence with sub-millisecond retrieval.
-              </p>
-            </div>
-
-            <div className="feature-card">
-              <div className="feature-glow" />
-              <div className="feature-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </div>
-              <h3 className="feature-h3">Multi-User Auth Isolation</h3>
-              <p className="feature-p">
-                Zero data leakage guaranteed. Every query, edge traversal, and tag count is mathematically scoped strictly to the authenticated tenant.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ─── How It Works ───────────────────────────────────────────── */}
-        <section className="section-pipeline" id="how-it-works">
-          <div className="section-header">
-            <span className="section-tag">WORKFLOW PIPELINE</span>
-            <h2 className="section-title">From raw knowledge to autonomous execution.</h2>
-          </div>
-
-          <div className="steps-container">
-            <div className="step-item">
-              <div className="step-num">01</div>
-              <h4 className="step-title">Ingest & Map Workflows</h4>
-              <p className="step-body">
-                Draft SOPs and operational guidelines in markdown with <code>[[Wiki Links]]</code> and <code>#tags</code>.
-              </p>
-            </div>
-            <div className="step-item">
-              <div className="step-num">02</div>
-              <h4 className="step-title">Visual Knowledge Topology</h4>
-              <p className="step-body">
-                Our Cytoscape.js engine parses relationships in real time, exposing cluster hubs, dependencies, and stubs.
-              </p>
-            </div>
-            <div className="step-item">
-              <div className="step-num">03</div>
-              <h4 className="step-title">Deploy Adaptive Agents</h4>
-              <p className="step-body">
-                Deploy autonomous workers that execute tools within ephemeral microVM sandboxes with human verification.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ─── Pricing Section ────────────────────────────────────────── */}
-        <section className="section-pricing" id="pricing">
-          <div className="section-header">
-            <span className="section-tag">TRANSPARENT PRICING</span>
-            <h2 className="section-title">Predictable plans for teams scaling autonomy.</h2>
-          </div>
-
-          <div className="pricing-grid">
-            <div className="pricing-card">
-              <div className="pricing-badge">DEVELOPER</div>
-              <div className="pricing-price">$0 <span>/ month</span></div>
-              <p className="pricing-desc">Full access to Graph Explorer, 300 notes, and local sandboxed workflows.</p>
-              <ul className="pricing-features">
-                <li>✓ Full Cytoscape Graph Explorer</li>
-                <li>✓ Real-time [[Wiki Link]] Autocomplete</li>
-                <li>✓ Neo4j Graph DB Integration</li>
-                <li>✓ Single user private isolation</li>
-              </ul>
-              <Link to="/signup" className="btn btn-pricing-ghost">Get Started Free</Link>
-            </div>
-
-            <div className="pricing-card pricing-featured">
-              <div className="pricing-tag">MOST POPULAR</div>
-              <div className="pricing-badge">SCALE TEAM</div>
-              <div className="pricing-price">$49 <span>/ seat / mo</span></div>
-              <p className="pricing-desc">Unlimited notes, autonomous tool agent swarms, and cross-cluster bridges.</p>
-              <ul className="pricing-features">
-                <li>✓ Unlimited Notes & Graph Nodes</li>
-                <li>✓ Agent Communication Bus & Kafka Sync</li>
-                <li>✓ Custom Graph Traversal & Depth Filters</li>
-                <li>✓ Dedicated Aura Neo4j Cluster</li>
-                <li>✓ Priority SLA & Webhook Triggers</li>
-              </ul>
-              <Link to="/signup" className="btn btn-pricing-solid">Start 14-Day Free Trial</Link>
-            </div>
-
-            <div className="pricing-card">
-              <div className="pricing-badge">ENTERPRISE</div>
-              <div className="pricing-price">Custom</div>
-              <p className="pricing-desc">On-premises VPC deployment, SOC2 compliance, and custom MCP integrations.</p>
-              <ul className="pricing-features">
-                <li>✓ Custom VPC / On-Prem Neo4j Deployment</li>
-                <li>✓ SAML SSO & RBAC Governance</li>
-                <li>✓ Custom Agent Tool Protocols (MCP)</li>
-                <li>✓ 99.99% Uptime Guarantee</li>
-              </ul>
-              <a href="mailto:support@vesper.ai" className="btn btn-pricing-ghost">Contact Sales</a>
-            </div>
-          </div>
-        </section>
-
-        {/* ─── FAQ Accordion ─────────────────────────────────────────── */}
-        <section className="section-faqs" id="faqs">
-          <div className="section-header">
-            <span className="section-tag">FREQUENTLY ASKED QUESTIONS</span>
-            <h2 className="section-title">Everything you need to know.</h2>
-          </div>
-
-          <div className="faq-list">
-            {[
-              {
-                q: 'How does the cursor animation work in the background?',
-                a: 'The background is powered by a custom WebGL shader running in Three.js at 60fps. It renders a 3D parametric S-curve ribbon with simplex noise, screen-space cursor displacement, and real-time rim lighting.',
-              },
-              {
-                q: 'How are wiki links and graph nodes synchronized?',
-                a: 'Whenever you save a note containing [[Target Note]], our server-side parser diffs outgoing links in a single Neo4j transaction, materializing missing targets as stubs while preserving original casing.',
-              },
-              {
-                q: 'Is my data isolated from other organizations?',
-                a: 'Yes. Every Cypher query and API route is cryptographically authenticated via Firebase ID tokens and strictly scoped through (:User {id})-[:OWNS]->(n). Even truncated graphs never return cross-tenant data.',
-              },
-              {
-                q: 'Can I connect my own Neo4j Aura database?',
-                a: 'Yes. Simply set the NEO4J_URI, NEO4J_USERNAME, and NEO4J_PASSWORD environment variables in your server configuration to point to any local or cloud Aura instance.',
-              },
-            ].map((item, idx) => (
-              <div
-                key={idx}
-                className={`faq-item ${activeFaq === idx ? 'faq-open' : ''}`}
-                onClick={() => toggleFaq(idx)}
-              >
-                <div className="faq-question">
-                  <span>{item.q}</span>
-                  <div className="faq-chevron">{activeFaq === idx ? '−' : '+'}</div>
-                </div>
-                {activeFaq === idx && <div className="faq-answer">{item.a}</div>}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ─── Footer ─────────────────────────────────────────────────── */}
-        <footer className="landing-footer">
-          <div className="footer-top">
-            <div className="footer-brand">
-              <span className="footer-logo">Vesper.ai</span>
-              <p className="footer-tagline">Operational AI infrastructure and graph-powered intelligence.</p>
-            </div>
-            <div className="footer-status">
-              <span className="status-indicator-live" />
-              <span>All Systems Operational</span>
-            </div>
-          </div>
-          <div className="footer-bottom">
-            <span>© 2026 Vesper.ai Inc. All rights reserved.</span>
-            <div className="footer-links">
-              <a href="#top">Back to top ↑</a>
-              <Link to="/login">Sign In</Link>
-              <Link to="/signup">Register</Link>
-            </div>
+              {/* Avatar 3: Orange with white 'e' */}
+              <circle cx="30.2" cy="11" r="9.2" fill="#f26b1d" />
+              <text x="30.2" y="15.1" fontFamily="'Inter', sans-serif" fontWeight="700" fontSize="12.5" fill="#ffffff" textAnchor="middle">e</text>
+            </svg>
+            <span>180+ operational teams onboarded</span>
           </div>
         </footer>
       </div>

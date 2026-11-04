@@ -160,12 +160,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
         setActiveCypher(res.cypher);
       }
 
-      // Collect available tags across notes
-      const tagsSet = new Set();
-      (res.nodes || []).forEach(n => {
-        (n.tags || []).forEach(t => tagsSet.add(t));
-      });
-      setAvailableTags(Array.from(tagsSet).sort());
+      // Tag list is populated with counts from GET /tags via fetchTags()
     } catch (err) {
       console.error('Failed to load graph data:', err);
       setError(err.message || 'Failed to fetch graph data');

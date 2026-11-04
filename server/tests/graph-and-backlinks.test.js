@@ -349,7 +349,7 @@ describe.skipIf(!isLiveDbConfigured)('Live Neo4j Graph & Backlinks Integration',
         await session.close();
       }
     }
-  });
+  }, 45000);
 
   it('duplicate edge prevention: linking same target repeatedly or editing note never creates duplicate parallel LINKS_TO edges', async () => {
     const { createNote, updateNote } = await import('../src/services/noteService.js');

@@ -1,0 +1,76 @@
+/* ============================================================
+   Interactive WebGL2 Hero Background Styles
+   ============================================================ */
+
+.hero-interactive-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000000;
+}
+
+/* Mid-frame poster image (shows until first frame is ready, then fades out over 1.2s) */
+.hero-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 1;
+  transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 1;
+}
+
+.hero-poster.is-faded {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-poster--static {
+  opacity: 1 !important;
+}
+
+/* Full-screen WebGL2 Canvas (fades in over 1.2s) */
+.hero-webgl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 2;
+}
+
+.hero-webgl-canvas.is-ready {
+  opacity: 1;
+}
+
+/* Fallback plain video with CSS parallax */
+.hero-fallback-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  z-index: 2;
+  opacity: 1;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .hero-poster {
+    transition: none !important;
+  }
+  .hero-webgl-canvas {
+    display: none !important;
+  }
+}
