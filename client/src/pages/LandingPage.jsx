@@ -94,23 +94,23 @@ export default function LandingPage() {
           </Link>
 
           <nav className="nav" id="site-nav" aria-label="Primary">
-            <a href="#benefits" className="nav-pill appear appear--scale" style={{ '--d': '0.16s' }} onClick={closeMenu}>
+            <a href="#benefits" className="nav-pill appear appear--soft" style={{ '--d': '0.16s' }} onClick={closeMenu}>
               Benefits
             </a>
-            <a href="#how-it-works" className="nav-pill appear appear--soft" style={{ '--d': '0.28s' }} onClick={closeMenu}>
+            <a href="#how-it-works" className="nav-pill appear appear--soft" style={{ '--d': '0.24s' }} onClick={closeMenu}>
               How It Works
             </a>
-            <a href="#faqs" className="nav-pill appear appear--scale" style={{ '--d': '0.40s' }} onClick={closeMenu}>
+            <a href="#faqs" className="nav-pill appear appear--soft" style={{ '--d': '0.32s' }} onClick={closeMenu}>
               FAQs
             </a>
-            <a href="#pricing" className="nav-pill appear appear--soft" style={{ '--d': '0.52s' }} onClick={closeMenu}>
+            <a href="#pricing" className="nav-pill appear appear--soft" style={{ '--d': '0.40s' }} onClick={closeMenu}>
               Pricing
             </a>
           </nav>
 
           <Link
             to={primaryTarget}
-            className="btn btn-solid header-cta appear appear--scale"
+            className="btn btn-primary header-cta appear appear--soft"
             style={{ '--d': '0.34s' }}
           >
             {primaryText}
@@ -161,15 +161,15 @@ export default function LandingPage() {
             <div className="hero-actions">
               <Link
                 to={primaryTarget}
-                className="btn btn-solid btn-hero-solid appear appear--btn"
+                className="btn btn-primary hero-cta appear appear--soft"
                 style={{ '--d': '0.96s' }}
               >
                 {primaryText}
               </Link>
               <a
                 href="#demo"
-                className="btn btn-hero-ghost appear appear--side"
-                style={{ '--d': '1.10s' }}
+                className="btn btn-secondary appear appear--soft"
+                style={{ '--d': '1.08s' }}
               >
                 See it in action
               </a>
