@@ -199,6 +199,8 @@ export default function InteractiveHeroBackground() {
   const [canvasReady, setCanvasReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [debugActive, setDebugActive] = useState(false);
+  const [debugInfo, setDebugInfo] = useState({ dps: 0, mode: '', dpr: 1.0 });
 
   useEffect(() => {
     const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -261,6 +263,11 @@ export default function InteractiveHeroBackground() {
     let lastFrameTimestamp = performance.now();
     let frameTimes = [];
     let isTornDown = false;
+
+    // Dev draw-call tracking
+    let drawCount = 0;
+    let lastDpsTimestamp = performance.now();
+    let currentDps = 0;
 
     // Pointer & interaction state
     let pointer = { x: 0.5, y: 0.5 };
@@ -369,6 +376,14 @@ export default function InteractiveHeroBackground() {
     const handleKeyDown = (e) => {
       if (e.key === '`' || e.code === 'Backquote') {
         debugMask = !debugMask;
+        if (import.meta.env.DEV) {
+          setDebugActive(debugMask);
+          setDebugInfo({
+            dps: currentDps,
+            mode: isConstrained ? 'Constrained (30fps cap)' : 'Desktop (Uncapped)',
+            dpr: dprScale,
+          });
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -455,11 +470,19 @@ export default function InteractiveHeroBackground() {
       }
 
       // 30fps cap on constrained devices
-      if (minFrameInterval > 0 && now - lastRenderTimestamp < minFrameInterval - 1) {
-        animationFrameId = requestAnimationFrame(render);
-        return;
+      if (minFrameInterval > 0) {
+        if (now - lastRenderTimestamp < minFrameInterval - 2) {
+          animationFrameId = requestAnimationFrame(render);
+          return;
+        }
+        if (now - lastRenderTimestamp > minFrameInterval * 2) {
+          lastRenderTimestamp = now;
+        } else {
+          lastRenderTimestamp += minFrameInterval;
+        }
+      } else {
+        lastRenderTimestamp = now;
       }
-      lastRenderTimestamp = now;
 
       const delta = now - lastFrameTimestamp;
       lastFrameTimestamp = now;
@@ -557,6 +580,26 @@ export default function InteractiveHeroBackground() {
       gl.uniform2f(uLocs.maskHalfSize, maskHalfSize.x, maskHalfSize.y);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      if (import.meta.env.DEV) {
+        drawCount++;
+        if (now - lastDpsTimestamp >= 1000) {
+          currentDps = Math.round((drawCount * 1000) / (now - lastDpsTimestamp));
+          drawCount = 0;
+          lastDpsTimestamp = now;
+          if (typeof window !== 'undefined') {
+            window.__heroDrawCallsPerSec = currentDps;
+            window.__heroDrawCallHistory = (window.__heroDrawCallHistory || []).concat(currentDps);
+          }
+          if (debugMask) {
+            setDebugInfo({
+              dps: currentDps,
+              mode: isConstrained ? 'Constrained (30fps cap)' : 'Desktop (Uncapped)',
+              dpr: dprScale,
+            });
+          }
+        }
+      }
 
       animationFrameId = requestAnimationFrame(render);
     };
@@ -770,6 +813,30 @@ export default function InteractiveHeroBackground() {
         ref={canvasRef}
         className={`hero-webgl-canvas ${canvasReady ? 'is-ready' : ''}`}
       />
+      {import.meta.env.DEV && debugActive && (
+        <div
+          className="hero-debug-overlay"
+          style={{
+            position: 'fixed',
+            top: 16,
+            left: 16,
+            zIndex: 99999,
+            background: 'rgba(0, 0, 0, 0.85)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            padding: '8px 12px',
+            color: '#00ff88',
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            lineHeight: '1.5',
+            borderRadius: '6px',
+            pointerEvents: 'none',
+          }}
+        >
+          <div>Draw Calls: {debugInfo.dps} draws/sec</div>
+          <div>Mode: {debugInfo.mode}</div>
+          <div>DPR Scale: {debugInfo.dpr}</div>
+        </div>
+      )}
     </div>
   );
 }
