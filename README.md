@@ -46,7 +46,7 @@ graph TD
 
 ### Prerequisites
 - Node.js 18+
-- pnpm
+- npm (bundled with Node.js 18+)
 - Neo4j Aura Free instance
 - Firebase project with Auth enabled
 
@@ -55,19 +55,19 @@ graph TD
 ```bash
 # Clone and install
 cd knowledge-graph-explorer
-cd server && pnpm install && cd ..
-cd client && pnpm install && cd ..
+cd server && npm install && cd ..
+cd client && npm install && cd ..
 
 # Configure environment
 cp server/.env.example server/.env   # fill in Neo4j + Firebase creds
 cp client/.env.example client/.env   # fill in Firebase web config
 
 # Initialize database
-cd server && pnpm run db:init && cd ..
+cd server && npm run db:init && cd ..
 
 # Start dev servers
-cd server && pnpm run dev &
-cd client && pnpm run dev
+cd server && npm run dev &
+cd client && npm run dev
 ```
 
 ### Environment Variables
@@ -110,7 +110,8 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 ### Frontend (Vercel)
 - **Configuration**: [`client/vercel.json`](file:///client/vercel.json) handles SPA routing, immutable asset caching (`/assets/*`, `/bg/*`, `*.woff2`), and zero-cache `index.html`.
 - **Root Directory**: `client`
-- **Build Command**: `pnpm build`
+- **Install Command**: `npm ci`
+- **Build Command**: `npm run build`
 - **Output Directory**: `dist`
 - **Environment Variables**:
   - `VITE_SITE_URL`: (Optional) Base URL of the deployed frontend (e.g. `https://your-domain.com`). When unset, canonical and `og:url` tags are cleanly omitted.
@@ -125,7 +126,7 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 ### Backend (Render)
 - **Configuration**: [`server/render.yaml`](file:///server/render.yaml)
 - **Root Directory**: `server`
-- **Build Command**: `pnpm install`
+- **Build Command**: `npm ci`
 - **Start Command**: `node src/index.js`
 - **Health Check Path**: `/health`
 - **Environment Variables**:

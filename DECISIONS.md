@@ -3,8 +3,8 @@
 ## D1: Landing page as standalone HTML + React app separate
 The Synapse landing page is built as a standalone `client/public/landing.html` per the spec ("One HTML file with inline CSS and a small IIFE"). The React app shares the same CSS custom properties (design tokens) but lives at the Vite entry point `client/index.html`. In production, landing.html is served at `/` and the React SPA at `/app`.
 
-## D2: pnpm as package manager
-Using pnpm for faster installs and disk efficiency in the monorepo.
+## D2: npm as package manager
+The project uses npm with standard package-lock.json lockfiles across client and server for universal CI/CD compatibility (npm ci).
 
 ## D3: ES Modules throughout
 Both server and client use `"type": "module"` for consistency. Server uses `--watch` for dev (Node 18+).
