@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand.js';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import cytoscape from 'cytoscape';
@@ -400,16 +401,16 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       {/* Main Canvas Area */}
       <div className="graph-canvas-wrapper">
         {loading ? (
-          <LoadingState message="Rendering knowledge graph..." />
+          <LoadingState message={BRAND.app.loadingGraph} />
         ) : error ? (
           <ErrorState message={error} onRetry={fetchGraph} />
         ) : graphData.nodes.length === 0 ? (
           <EmptyState
-            title="Empty Knowledge Graph"
-            message="No notes or matching connections found. Create notes with [[wiki links]] and #tags to watch your graph grow."
+            title={BRAND.app.emptyGraphTitle}
+            message={BRAND.app.emptyGraphMessage}
             action={
               <button className="btn btn-solid" onClick={() => navigate('/app')}>
-                Go to Notes
+                {BRAND.app.goToNotesButton}
               </button>
             }
           />

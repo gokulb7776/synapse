@@ -1,3 +1,4 @@
+import { BRAND } from '../brand.js';
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import NoteEditor from '../components/editor/NoteEditor.jsx';
@@ -83,16 +84,16 @@ export default function DashboardPage() {
         </div>
 
         {loading ? (
-          <LoadingState message="Loading notes..." />
+          <LoadingState message={BRAND.app.loadingNotes} />
         ) : error ? (
           <ErrorState message={error} onRetry={() => fetchNotes()} />
         ) : notes.length === 0 ? (
           <EmptyState
-            title="No notes yet"
-            message="Create your first note to get started."
+            title={BRAND.app.emptyNotesTitle}
+            message={BRAND.app.emptyNotesMessage}
             action={
               <button className="btn btn-solid create-first" onClick={handleCreateNote}>
-                Create note
+                {BRAND.app.createNoteButton}
               </button>
             }
           />
@@ -117,7 +118,7 @@ export default function DashboardPage() {
                   className="note-item-delete"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (confirm('Delete this note?')) handleDeleteNote(note.id);
+                    if (confirm(BRAND.app.deleteNoteConfirm)) handleDeleteNote(note.id);
                   }}
                   aria-label={`Delete ${note.title}`}
                 >
@@ -131,7 +132,7 @@ export default function DashboardPage() {
 
       <div className="editor-area">
         {noteLoading ? (
-          <LoadingState message="Loading note..." />
+          <LoadingState message={BRAND.app.loadingNote} />
         ) : activeNote ? (
           <NoteEditor
             note={activeNote}
@@ -141,8 +142,8 @@ export default function DashboardPage() {
           />
         ) : (
           <EmptyState
-            title="Select or create a note"
-            message="Choose a note from the sidebar or create a new one."
+            title={BRAND.app.emptySelectNoteTitle}
+            message={BRAND.app.emptySelectNoteMessage}
           />
         )}
       </div>

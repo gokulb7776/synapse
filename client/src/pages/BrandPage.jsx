@@ -32,7 +32,7 @@ export function LogoConcept1({ size = 24, className = '', color = 'currentColor'
   );
 }
 
-/* ─── Concept 2: The Tri-Vector (Tripartite Agent Mesh) ───────────── */
+/* ─── Concept 2: The Tri-Vector (Tripartite Knowledge Mesh) ───────────── */
 export function LogoConcept2({ size = 24, className = '', color = 'currentColor' }) {
   return (
     <svg
@@ -76,7 +76,7 @@ export function LogoConcept3({ size = 24, className = '', color = 'currentColor'
   );
 }
 
-/* ─── Concept 4: The Hex Relay (Recursive Workflow Loop) ──────────── */
+/* ─── Concept 4: The Hex Relay (Recursive Synaptic Loop) ──────────── */
 export function LogoConcept4({ size = 24, className = '', color = 'currentColor' }) {
   return (
     <svg
@@ -156,7 +156,7 @@ const CONCEPTS = [
     id: 2,
     name: 'Concept 02 — The Tri-Vector',
     subtitle: 'Tripartite Consensus Mesh',
-    idea: 'Three geometric blades orbit around a central focal void, symbolizing autonomous agents collaborating in continuous execution.',
+    idea: 'Three geometric blades orbit around a central focal void, symbolizing interconnected note clusters collaborating in continuous thought.',
     component: LogoConcept2,
   },
   {
@@ -169,7 +169,7 @@ const CONCEPTS = [
   {
     id: 4,
     name: 'Concept 04 — The Hex Relay',
-    subtitle: 'Recursive Workflow Loop',
+    subtitle: 'Recursive Synaptic Loop',
     idea: 'An isometric hexagon folded into an interlocking dual circuit, representing continuous monitoring, action, and feedback loops.',
     component: LogoConcept4,
   },
@@ -249,7 +249,7 @@ export default function BrandPage() {
           lineHeight: 1.5,
           margin: 0,
         }}>
-          Four distinct geometric marks designed on a 24×24 grid for operational AI infrastructure.
+          Four distinct geometric marks designed on a 24×24 grid for networked note-taking and knowledge graph infrastructure.
           Single color (<code style={{ color: '#fff' }}>currentColor</code>), zero gradients, maximum optical clarity at 16px.
         </p>
       </div>

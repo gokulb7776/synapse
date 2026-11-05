@@ -22,7 +22,7 @@ import { normalizeTitle } from '../src/utils/parser.js';
 
 function parseArgs() {
   const args = process.argv.slice(2);
-  let uid = process.env.DEMO_USER_ID || 'demo-user-vesper';
+  let uid = process.env.DEMO_USER_ID || 'demo-user-synapse';
   let force = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -547,7 +547,7 @@ export const ORPHANS = [
  * Seed demo user with 100+ interlinked notes across 5 clusters.
  *
  * @param {Object} options
- * @param {string} [options.userId='demo-user-vesper'] - Target user ID
+ * @param {string} [options.userId='demo-user-synapse'] - Target user ID
  * @param {boolean} [options.force=false] - Allow running on user with non-seeded notes
  */
 export async function seedDemo(options = {}) {
@@ -596,7 +596,7 @@ export async function seedDemo(options = {}) {
     // 3. Ensure User node exists
     await session.run(
       `MERGE (u:User {id: $userId})
-       ON CREATE SET u.email = 'demo@vesper.ai', u.createdAt = datetime(), u.updatedAt = datetime()
+       ON CREATE SET u.email = 'demo@synapse.local', u.createdAt = datetime(), u.updatedAt = datetime()
        ON MATCH SET u.updatedAt = datetime()`,
       { userId }
     );
@@ -723,7 +723,7 @@ export async function seedDemo(options = {}) {
     }));
 
     console.log('\n════════════════════════════════════════════════════════');
-    console.log('✨ DEMO SEED COMPLETED SUCCESSFULLY');
+    console.log('✨ SYNAPSE KNOWLEDGE GRAPH SEED COMPLETED SUCCESSFULLY');
     console.log('════════════════════════════════════════════════════════');
     console.log(`👤 Target User:           ${userId}`);
     console.log(`📚 Total Notes:           ${totalNotes} (real: ${realNotes}, stubs: ${stubs})`);
