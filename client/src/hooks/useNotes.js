@@ -26,7 +26,7 @@ export function useNotes() {
     setLoading(true);
     setError(null);
     try {
-      const data = await notesApi.list(params);
+      const data = await notesApi.list({ includeStubs: 'true', ...params });
       setNotes(data.notes || []);
       setTotal(data.total || 0);
     } catch (err) {
@@ -44,9 +44,9 @@ export function useNotes() {
 
   const updateNote = useCallback(async (id, data) => {
     const updated = await notesApi.update(id, data);
-    setNotes(prev => prev.map(n => (n.id === id ? { ...n, ...updated } : n)));
+    fetchNotes();
     return updated;
-  }, []);
+  }, [fetchNotes]);
 
   const deleteNote = useCallback(async (id) => {
     await notesApi.delete(id);
