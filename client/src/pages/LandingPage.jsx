@@ -52,11 +52,15 @@ export default function LandingPage() {
       {/* ─── 2. Continuous Interactive WebGL2 Background (Lazy-loaded) ─── */}
       <Suspense
         fallback={
-          <div
-            className="hero-poster hero-poster--static"
-            style={{ backgroundImage: 'url(/bg/poster.jpg)' }}
-            aria-hidden="true"
-          />
+          <div className="hero-interactive-container" aria-hidden="true">
+            <img
+              src="/bg/poster.jpg"
+              alt=""
+              fetchPriority="high"
+              decoding="async"
+              className="hero-poster-img hero-poster-img--static"
+            />
+          </div>
         }
       >
         <InteractiveHeroBackground />

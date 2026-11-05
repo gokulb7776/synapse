@@ -14,25 +14,31 @@
 }
 
 /* Mid-frame poster image (shows until first frame is ready, then fades out over 1.2s) */
-.hero-poster {
+.hero-poster,
+.hero-poster-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  object-position: center;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   opacity: 1;
   transition: opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1);
   z-index: 1;
+  pointer-events: none;
 }
 
-.hero-poster.is-faded {
+.hero-poster.is-faded,
+.hero-poster-img.is-faded {
   opacity: 0;
   pointer-events: none;
 }
 
-.hero-poster--static {
+.hero-poster--static,
+.hero-poster-img--static {
   opacity: 1 !important;
 }
 
