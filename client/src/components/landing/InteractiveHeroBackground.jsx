@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import './interactive-bg.css';
 
 // ─── Tunable Shader & Interaction Constants ─────────────────────────────────
@@ -197,10 +197,26 @@ export default function InteractiveHeroBackground() {
   const videoBRef = useRef(null);
 
   const [canvasReady, setCanvasReady] = useState(false);
+  const [posterRemoved, setPosterRemoved] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [debugActive, setDebugActive] = useState(false);
   const [debugInfo, setDebugInfo] = useState({ dps: 0, mode: '', dpr: 1.0 });
+
+  const handleCanvasTransitionEnd = useCallback((e) => {
+    if (e.propertyName === 'opacity') {
+      setPosterRemoved(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (canvasReady) {
+      const timer = setTimeout(() => {
+        setPosterRemoved(true);
+      }, 850);
+      return () => clearTimeout(timer);
+    }
+  }, [canvasReady]);
 
   useEffect(() => {
     const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -802,16 +818,19 @@ export default function InteractiveHeroBackground() {
 
   return (
     <div ref={containerRef} className="hero-interactive-container" aria-hidden="true">
-      <img
-        src="/bg/poster.jpg"
-        alt=""
-        fetchPriority="high"
-        decoding="async"
-        className={`hero-poster-img ${canvasReady ? 'is-faded' : ''}`}
-      />
+      {!posterRemoved && (
+        <img
+          src="/bg/poster.jpg"
+          alt=""
+          fetchPriority="high"
+          decoding="async"
+          className="hero-poster-img"
+        />
+      )}
       <canvas
         ref={canvasRef}
         className={`hero-webgl-canvas ${canvasReady ? 'is-ready' : ''}`}
+        onTransitionEnd={handleCanvasTransitionEnd}
       />
       {import.meta.env.DEV && debugActive && (
         <div
