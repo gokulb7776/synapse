@@ -14,7 +14,7 @@ const BrandPage = import.meta.env.DEV ? lazy(() => import('./pages/BrandPage.jsx
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
         {/* Public landing route: pure, self-contained, zero app/firebase bloat */}
         <Route path="/" element={<LandingPage />} />

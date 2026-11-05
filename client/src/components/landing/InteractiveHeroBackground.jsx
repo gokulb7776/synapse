@@ -783,7 +783,7 @@ export default function InteractiveHeroBackground() {
         <img
           src="/bg/poster.jpg"
           alt=""
-          fetchPriority="high"
+          fetchpriority="high"
           decoding="async"
           className="hero-poster-img hero-poster-img--static"
         />
@@ -797,7 +797,7 @@ export default function InteractiveHeroBackground() {
         <img
           src="/bg/poster.jpg"
           alt=""
-          fetchPriority="high"
+          fetchpriority="high"
           decoding="async"
           className={`hero-poster-img ${canvasReady ? 'is-faded' : ''}`}
         />
@@ -822,7 +822,7 @@ export default function InteractiveHeroBackground() {
         <img
           src="/bg/poster.jpg"
           alt=""
-          fetchPriority="high"
+          fetchpriority="high"
           decoding="async"
           className="hero-poster-img"
         />

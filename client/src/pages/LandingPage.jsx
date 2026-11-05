@@ -56,7 +56,7 @@ export default function LandingPage() {
             <img
               src="/bg/poster.jpg"
               alt=""
-              fetchPriority="high"
+              fetchpriority="high"
               decoding="async"
               className="hero-poster-img hero-poster-img--static"
             />
