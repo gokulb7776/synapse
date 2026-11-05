@@ -9,9 +9,10 @@ import { getSession } from '../config/neo4j.js';
 /**
  * Express middleware that:
  * 1. Extracts Bearer token from Authorization header
- * 2. Verifies it with Firebase Admin
- * 3. Ensures a User node exists in Neo4j
- * 4. Attaches req.user = { id, email }
+ * 2. Checks dev-only bypass (strictly when NODE_ENV=development and DEV_AUTH_BYPASS=true)
+ * 3. Verifies it with Firebase Admin
+ * 4. Ensures a User node exists in Neo4j
+ * 5. Attaches req.user = { id, email }
  */
 export async function requireAuth(req, res, next) {
   try {
@@ -21,6 +22,16 @@ export async function requireAuth(req, res, next) {
     }
 
     const token = authHeader.slice(7);
+
+    // Development-only Auth Bypass: ONLY active when NODE_ENV is strictly 'development'
+    // AND DEV_AUTH_BYPASS is strictly 'true'. In production, this block is completely skipped.
+    if (process.env.NODE_ENV === 'development' && process.env.DEV_AUTH_BYPASS === 'true') {
+      if (token === 'dev-bypass-token') {
+        req.user = { id: 'dev-user-bypass', email: 'dev@synapse.local' };
+        return next();
+      }
+    }
+
     let decoded;
     try {
       decoded = await auth.verifyIdToken(token);

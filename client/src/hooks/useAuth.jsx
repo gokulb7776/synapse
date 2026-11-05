@@ -15,17 +15,32 @@ import {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Dev-only bypass: active strictly when Vite DEV mode is true and VITE_AUTH_BYPASS === 'true'
+  const isDevBypass = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true';
+
+  const [user, setUser] = useState(() => {
+    if (isDevBypass) {
+      return {
+        uid: 'dev-user-bypass',
+        email: 'dev@synapse.local',
+        displayName: 'Dev User',
+      };
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(() => !isDevBypass);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    if (isDevBypass) {
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setLoading(false);
     });
     return unsub;
-  }, []);
+  }, [isDevBypass]);
 
   const login = useCallback(async (email, password) => {
     setError(null);
@@ -58,8 +73,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (isDevBypass) {
+      setUser(null);
+      return;
+    }
     await firebaseLogout();
-  }, []);
+  }, [isDevBypass]);
 
   const value = {
     user,

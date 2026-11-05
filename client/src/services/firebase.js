@@ -46,6 +46,9 @@ export async function logout() {
  * Get the current user's ID token for API calls.
  */
 export async function getIdToken() {
+  if (import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true') {
+    return 'dev-bypass-token';
+  }
   const user = auth.currentUser;
   if (!user) return null;
   return user.getIdToken();
