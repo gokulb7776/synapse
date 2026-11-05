@@ -2,6 +2,7 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { BRAND } from '../brand.js';
+import { LogoMark } from '../components/brand/Logo.jsx';
 import './landing.css';
 
 const InteractiveHeroBackground = lazy(() => import('../components/landing/InteractiveHeroBackground.jsx'));
@@ -82,14 +83,7 @@ export default function LandingPage() {
             aria-label={BRAND.name}
             onClick={closeMenu}
           >
-            <svg className="logo-mark" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-              <g transform="rotate(-30 12 12)">
-                <circle cx="7.3" cy="3.2" r="1.45" />
-                <rect x="5.5" y="4.7" width="3.6" height="14.6" rx="1.8" />
-                <rect x="14.9" y="4.7" width="3.6" height="14.6" rx="1.8" />
-                <circle cx="16.7" cy="20.8" r="1.45" />
-              </g>
-            </svg>
+            <LogoMark size={22} />
             <span>{BRAND.name}{BRAND.suffix ? <span className="logo-suffix">{BRAND.suffix}</span> : null}</span>
           </Link>
 

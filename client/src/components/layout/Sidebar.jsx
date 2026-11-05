@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import { BRAND } from '../../brand.js';
+import { LogoMark } from '../brand/Logo.jsx';
 import './layout.css';
 
 /**
@@ -13,16 +15,9 @@ export default function Sidebar({ isOpen, currentPath }) {
   return (
     <aside className={`sidebar ${isOpen ? 'sidebar--open' : 'sidebar--closed'}`}>
       <div className="sidebar-logo">
-        <Link to="/app" className="sidebar-logo-link">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-            <g transform="rotate(-30 12 12)">
-              <circle cx="7.3" cy="3.2" r="1.45"/>
-              <rect x="5.5" y="4.7" width="3.6" height="14.6" rx="1.8"/>
-              <rect x="14.9" y="4.7" width="3.6" height="14.6" rx="1.8"/>
-              <circle cx="16.7" cy="20.8" r="1.45"/>
-            </g>
-          </svg>
-          {isOpen && <span>KG Explorer</span>}
+        <Link to="/app" className="sidebar-logo-link" aria-label={BRAND.name}>
+          <LogoMark size={22} />
+          {isOpen && <span>{BRAND.name}</span>}
         </Link>
       </div>
 

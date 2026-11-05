@@ -68,10 +68,10 @@ export function LogoConcept3({ size = 24, className = '', color = 'currentColor'
       className={className}
       style={{ display: 'inline-block', verticalAlign: 'middle' }}
     >
-      {/* Top Left-to-Right Trapezoid Wedge */}
-      <path d="M 5 4.5 H 14.2 L 19.5 10.8 H 10.3 Z" />
-      {/* Bottom Right-to-Left Counter Wedge */}
-      <path d="M 19 19.5 H 9.8 L 4.5 13.2 H 13.7 Z" />
+      {/* Top Slab: sheared upper wedge */}
+      <path d="M 4.5 4.5 H 14.5 L 19 13 L 6.5 9.2 Z" />
+      {/* Bottom Counter-Slab: sheared lower wedge (180° rotation around center) */}
+      <path d="M 19.5 19.5 H 9.5 L 5 11 L 17.5 14.8 Z" />
     </svg>
   );
 }

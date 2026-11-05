@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './hooks/useAuth.jsx';
 import { GraphProvider } from './context/GraphContext.jsx';
@@ -6,9 +7,10 @@ import LoginPage from './components/auth/LoginPage.jsx';
 import SignupPage from './components/auth/SignupPage.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
 import LandingPage from './pages/LandingPage.jsx';
-import BrandPage from './pages/BrandPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import GraphPage from './pages/GraphPage.jsx';
+
+const BrandPage = import.meta.env.DEV ? lazy(() => import('./pages/BrandPage.jsx')) : null;
 
 export default function App() {
   return (
@@ -18,7 +20,16 @@ export default function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/brand" element={<BrandPage />} />
+          {import.meta.env.DEV && BrandPage && (
+            <Route
+              path="/brand"
+              element={
+                <Suspense fallback={null}>
+                  <BrandPage />
+                </Suspense>
+              }
+            />
+          )}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
 
