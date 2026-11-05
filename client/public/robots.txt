@@ -3,5 +3,3 @@ Allow: /
 Disallow: /app/
 Disallow: /login
 Disallow: /signup
-
-Sitemap: https://synapse.ai/sitemap.xml

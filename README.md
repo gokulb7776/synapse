@@ -113,6 +113,7 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 - **Build Command**: `pnpm build`
 - **Output Directory**: `dist`
 - **Environment Variables**:
+  - `VITE_SITE_URL`: (Optional) Base URL of the deployed frontend (e.g. `https://your-domain.com`). When unset, canonical and `og:url` tags are cleanly omitted.
   - `VITE_API_URL`: Production backend URL (e.g. `https://synapse-api.onrender.com`)
   - `VITE_FIREBASE_API_KEY`: Firebase Web API key
   - `VITE_FIREBASE_AUTH_DOMAIN`: `<project-id>.firebaseapp.com`
@@ -130,7 +131,7 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 - **Environment Variables**:
   - `PORT`: `3001`
   - `NODE_ENV`: `production`
-  - `CORS_ORIGIN`: Allowed frontend origin (e.g. `https://synapse.ai`)
+  - `CORS_ORIGIN`: Allowed frontend origin (e.g. `http://localhost:5173` in development or your production frontend domain)
   - `NEO4J_URI`: Neo4j Aura connection URI (`neo4j+s://...`)
   - `NEO4J_USERNAME`: Database username
   - `NEO4J_PASSWORD`: Database password
