@@ -1,6 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth.jsx';
 import { BRAND } from '../brand.js';
 import { LogoMark } from '../components/brand/Logo.jsx';
 import './landing.css';
@@ -8,7 +7,6 @@ import './landing.css';
 const InteractiveHeroBackground = lazy(() => import('../components/landing/InteractiveHeroBackground.jsx'));
 
 export default function LandingPage() {
-  const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -43,8 +41,8 @@ export default function LandingPage() {
   const toggleMenu = () => setMenuOpen((prev) => !prev);
   const closeMenu = () => setMenuOpen(false);
 
-  const primaryTarget = user ? '/app' : '/signup';
-  const primaryText = user ? 'Open App' : 'Start for Free';
+  const primaryTarget = '/signup';
+  const primaryText = 'Start for Free';
 
   return (
     <div className={`landing-wrapper ${menuOpen ? 'menu-open' : ''}`}>
