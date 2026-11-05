@@ -107,8 +107,36 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 
 ## Deploy
 
-- **Frontend**: Vercel (config in `client/vercel.json`)
-- **Backend**: Render (config in `server/render.yaml`)
+### Frontend (Vercel)
+- **Configuration**: [`client/vercel.json`](file:///client/vercel.json) handles SPA routing, immutable asset caching (`/assets/*`, `/bg/*`, `*.woff2`), and zero-cache `index.html`.
+- **Root Directory**: `client`
+- **Build Command**: `pnpm build`
+- **Output Directory**: `dist`
+- **Environment Variables**:
+  - `VITE_API_URL`: Production backend URL (e.g. `https://synapse-api.onrender.com`)
+  - `VITE_FIREBASE_API_KEY`: Firebase Web API key
+  - `VITE_FIREBASE_AUTH_DOMAIN`: `<project-id>.firebaseapp.com`
+  - `VITE_FIREBASE_PROJECT_ID`: Firebase project ID
+  - `VITE_FIREBASE_STORAGE_BUCKET`: `<project-id>.appspot.com`
+  - `VITE_FIREBASE_MESSAGING_SENDER_ID`: Firebase sender ID
+  - `VITE_FIREBASE_APP_ID`: Firebase web application ID
+
+### Backend (Render)
+- **Configuration**: [`server/render.yaml`](file:///server/render.yaml)
+- **Root Directory**: `server`
+- **Build Command**: `pnpm install`
+- **Start Command**: `node src/index.js`
+- **Health Check Path**: `/health`
+- **Environment Variables**:
+  - `PORT`: `3001`
+  - `NODE_ENV`: `production`
+  - `CORS_ORIGIN`: Allowed frontend origin (e.g. `https://synapse.ai`)
+  - `NEO4J_URI`: Neo4j Aura connection URI (`neo4j+s://...`)
+  - `NEO4J_USERNAME`: Database username
+  - `NEO4J_PASSWORD`: Database password
+  - `FIREBASE_PROJECT_ID`: Firebase project ID
+  - `FIREBASE_CLIENT_EMAIL`: Service account client email
+  - `FIREBASE_PRIVATE_KEY`: Service account private key string (with escaped newlines)
 
 ---
 
