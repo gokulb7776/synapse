@@ -773,8 +773,46 @@ export default function InteractiveHeroBackground() {
             dirtyB = true;
           }
 
+          if (typeof window !== 'undefined') {
+            window.__heroVideos = {
+              get videoA() { return videoA; },
+              get videoB() { return videoB; },
+            };
+            window.__heroSeek = async (timeA, timeB) => {
+              if (!videoA) return false;
+              videoA.pause();
+              videoA.currentTime = timeA;
+              if (videoB && typeof timeB === 'number') {
+                videoB.pause();
+                videoB.currentTime = timeB;
+              }
+              dirtyA = true;
+              dirtyB = true;
+              await new Promise((resolve) => {
+                let count = 0;
+                const check = () => {
+                  count++;
+                  if ((!videoA.seeking && (!videoB || !videoB.seeking)) || count > 25) {
+                    resolve();
+                  } else {
+                    setTimeout(check, 20);
+                  }
+                };
+                setTimeout(check, 20);
+              });
+              dirtyA = true;
+              dirtyB = true;
+              render();
+              return true;
+            };
+          }
+
           animationFrameId = requestAnimationFrame(render);
         };
+
+        if (typeof window !== 'undefined') {
+          window.__heroStartVideos = startVideos;
+        }
 
         const onIdle = () => {
           if ('requestIdleCallback' in window) {
@@ -808,6 +846,11 @@ export default function InteractiveHeroBackground() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
 
+      if (typeof window !== 'undefined') {
+        delete window.__heroVideos;
+        delete window.__heroSeek;
+        delete window.__heroStartVideos;
+      }
       if (rvfcHandleA && videoA?.cancelVideoFrameCallback) videoA.cancelVideoFrameCallback(rvfcHandleA);
       if (rvfcHandleB && videoB?.cancelVideoFrameCallback) videoB.cancelVideoFrameCallback(rvfcHandleB);
 
