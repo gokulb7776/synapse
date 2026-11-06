@@ -31,7 +31,7 @@ export const BRAND = {
     cta: {
       primarySignedOut: 'Create your graph',
       primarySignedIn: 'Open your graph',
-      secondary: 'View on GitHub',
+      secondary: 'Explore the demo',
       headerLogin: 'Log in',
       headerGetStarted: 'Get started',
       headerSignedIn: 'Open app',

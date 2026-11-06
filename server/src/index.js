@@ -7,6 +7,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { verifyConnection, closeDriver } from './config/neo4j.js';
+import authRouter from './routes/auth.js';
 import notesRouter from './routes/notes.js';
 import healthRouter from './routes/health.js';
 import graphRouter from './routes/graph.js';
@@ -55,6 +56,7 @@ app.use(limiter);
 // ─── Routes ──────────────────────────────────────────────────────
 
 app.use('/health', healthRouter);
+app.use('/auth', authRouter);
 app.use('/notes', notesRouter);
 app.use('/graph', graphRouter);
 app.use('/tags', tagsRouter);

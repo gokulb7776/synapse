@@ -1,3 +1,4 @@
+import { DEMO_UID, DEMO_EMAIL } from '../config/demo.js';
 /**
  * Firebase Auth middleware.
  * Verifies the Firebase ID token from the Authorization header and
@@ -26,6 +27,10 @@ export async function requireAuth(req, res, next) {
     // Development-only Auth Bypass: ONLY active when NODE_ENV is strictly 'development'
     // AND DEV_AUTH_BYPASS is strictly 'true'. In production, this block is completely skipped.
     if (process.env.NODE_ENV === 'development' && process.env.DEV_AUTH_BYPASS === 'true') {
+      if (token === 'dev-demo-token') {
+        req.user = { id: DEMO_UID, email: DEMO_EMAIL };
+        return next();
+      }
       if (token === 'dev-bypass-token') {
         const id = process.env.DEV_BYPASS_UID || 'dev-user-bypass';
         const email = process.env.DEV_BYPASS_EMAIL || 'dev@synapse.local';

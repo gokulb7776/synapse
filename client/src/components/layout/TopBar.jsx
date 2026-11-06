@@ -1,10 +1,18 @@
+import { Link } from 'react-router-dom';
 import SearchBar from '../search/SearchBar.jsx';
 import './layout.css';
 
 /**
- * Top bar with sidebar toggle, user info, and actions.
+ * Top bar with sidebar toggle, user info, demo badge, and actions.
  */
 export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen }) {
+  const isDemo = Boolean(
+    user?.isDemo ||
+    user?.uid === 'demo-user-synapse' ||
+    user?.email === 'demo@synapse.wiki' ||
+    (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true')
+  );
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -26,8 +34,16 @@ export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen })
       </div>
 
       <div className="topbar-right">
+        {isDemo && (
+          <div className="topbar-demo-badge" role="status">
+            <span className="demo-pill">Demo (read-only)</span>
+            <Link to="/signup" onClick={onLogout} className="demo-create-link">
+              Create your own graph
+            </Link>
+          </div>
+        )}
         <div className="topbar-user">
-          <span className="topbar-email">{user?.email}</span>
+          <span className="topbar-email">{user?.email || (isDemo ? 'demo@synapse.wiki' : '')}</span>
           <button className="topbar-logout" onClick={onLogout}>
             Sign out
           </button>

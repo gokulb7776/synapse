@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { requireAuth } from '../middleware/auth.js';
+import { preventDemoWrite } from '../middleware/readOnlyGuard.js';
 import { importNotes, checkImportRateLimit } from '../services/importService.js';
 
 const router = express.Router();
@@ -49,7 +50,7 @@ function handleUpload(req, res, next) {
  * POST /import
  * Multipart file import for .md notes.
  */
-router.post('/', requireAuth, handleUpload, async (req, res, next) => {
+router.post('/', requireAuth, preventDemoWrite, handleUpload, async (req, res, next) => {
   try {
     const userId = req.user?.id || req.user?.uid;
     if (!userId) {

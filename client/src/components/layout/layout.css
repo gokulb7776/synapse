@@ -177,3 +177,31 @@
     margin: 0 8px;
   }
 }
+
+.topbar-demo-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+}
+
+.demo-pill {
+  color: #fbbf24;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.demo-create-link {
+  color: #ffffff;
+  text-decoration: underline;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+
+.demo-create-link:hover {
+  color: #93c5fd;
+}

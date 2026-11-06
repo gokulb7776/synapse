@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { createNoteSchema, updateNoteSchema, validate } from '../validation/schemas.js';
 import * as noteService from '../services/noteService.js';
+import { preventDemoWrite } from '../middleware/readOnlyGuard.js';
 
 const router = Router();
 
@@ -15,7 +16,7 @@ router.use(requireAuth);
 /**
  * POST /notes — Create a new note.
  */
-router.post('/', validate(createNoteSchema, 'body'), async (req, res) => {
+router.post('/', preventDemoWrite, validate(createNoteSchema, 'body'), async (req, res) => {
   try {
     const result = await noteService.createNote(req.user.id, req.validated);
     if (result.error) {
@@ -65,7 +66,7 @@ router.get('/:id', async (req, res) => {
 /**
  * PUT /notes/:id — Update a note.
  */
-router.put('/:id', validate(updateNoteSchema, 'body'), async (req, res) => {
+router.put('/:id', preventDemoWrite, validate(updateNoteSchema, 'body'), async (req, res) => {
   try {
     const result = await noteService.updateNote(req.user.id, req.params.id, req.validated);
     if (result.error) {
@@ -81,7 +82,7 @@ router.put('/:id', validate(updateNoteSchema, 'body'), async (req, res) => {
 /**
  * DELETE /notes/:id — Delete a note.
  */
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', preventDemoWrite, async (req, res) => {
   try {
     const result = await noteService.deleteNote(req.user.id, req.params.id);
     if (result.error) {

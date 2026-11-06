@@ -19,6 +19,15 @@ export function AuthProvider({ children }) {
   const isDevBypass = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true';
 
   const [user, setUser] = useState(() => {
+    if (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true') {
+      return {
+        uid: 'demo-user-synapse',
+        email: 'demo@synapse.wiki',
+        displayName: 'Demo User',
+        isDemo: true,
+        getIdToken: async () => 'dev-demo-token',
+      };
+    }
     if (isDevBypass) {
       return {
         uid: import.meta.env.VITE_DEV_BYPASS_UID || 'dev-user-bypass',
@@ -36,6 +45,11 @@ export function AuthProvider({ children }) {
       return;
     }
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        if (firebaseUser.uid === 'demo-user-synapse' || (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true')) {
+          firebaseUser.isDemo = true;
+        }
+      }
       setUser(firebaseUser);
       setLoading(false);
     });
@@ -72,12 +86,54 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+
+  const loginWithDemo = useCallback(async () => {
+    setError(null);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/auth/demo`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to start demo session');
+      }
+      const data = await res.json();
+      if (isDevBypass || data.token === 'dev-demo-token') {
+        const demoUser = {
+          uid: data.uid || 'demo-user-synapse',
+          email: data.email || 'demo@synapse.wiki',
+          displayName: 'Demo User',
+          isDemo: true,
+          getIdToken: async () => 'dev-demo-token',
+        };
+        setUser(demoUser);
+        localStorage.setItem('synapse_demo_active', 'true');
+        localStorage.setItem('synapse_auth_active', 'true');
+        return demoUser;
+      }
+      const { signInWithCustomToken } = await import('firebase/auth');
+      const cred = await signInWithCustomToken(auth, data.token);
+      cred.user.isDemo = true;
+      localStorage.setItem('synapse_demo_active', 'true');
+      localStorage.setItem('synapse_auth_active', 'true');
+      setUser(cred.user);
+      return cred.user;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  }, [isDevBypass]);
+
   const logout = useCallback(async () => {
     if (isDevBypass) {
       setUser(null);
       return;
     }
     await firebaseLogout();
+    try {
+      localStorage.removeItem('synapse_demo_active');
+      localStorage.removeItem('synapse_auth_active');
+    } catch {}
   }, [isDevBypass]);
 
   const value = {
@@ -88,6 +144,7 @@ export function AuthProvider({ children }) {
     signup,
     googleLogin,
     logout,
+    loginWithDemo,
     clearError: () => setError(null),
   };
 

@@ -1,3 +1,4 @@
+import { isDemoUser } from '../config/demo.js';
 /**
  * Insights Service — PageRank and Louvain community detection using Graphology.
  * Strictly scoped through (:User {id: $userId})-[:OWNS]->(n).
@@ -62,6 +63,7 @@ export function runInsightsInWorker(nodeIds, edges, seed = 42) {
  * @param {string} userId
  */
 export function scheduleDebouncedRecompute(userId) {
+  if (isDemoUser(userId)) return;
   if (debounceTimers.has(userId)) {
     clearTimeout(debounceTimers.get(userId));
   }
