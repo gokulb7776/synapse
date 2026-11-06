@@ -124,6 +124,14 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
   return (
     <div className="note-editor">
       <div className="editor-header">
+        <button
+          type="button"
+          className="btn-editor-back-mobile"
+          onClick={() => navigate('/app')}
+          aria-label="Back to notes list"
+        >
+          ← Notes
+        </button>
         <input
           className="editor-title"
           type="text"

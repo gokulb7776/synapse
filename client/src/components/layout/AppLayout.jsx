@@ -4,6 +4,8 @@ import { useAuth } from '../../hooks/useAuth.jsx';
 import Sidebar from './Sidebar.jsx';
 import TopBar from './TopBar.jsx';
 import CommandPalette from '../palette/CommandPalette.jsx';
+import KeyboardShortcutsModal from '../palette/KeyboardShortcutsModal.jsx';
+import ApiWakingUpBanner from '../common/ApiWakingUpBanner.jsx';
 import './layout.css';
 
 /**
@@ -12,6 +14,7 @@ import './layout.css';
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -19,6 +22,11 @@ export default function AppLayout() {
   // Global Ctrl/Cmd+K shortcut to toggle Command Palette
   useEffect(() => {
     function handleKeyDown(e) {
+      if (e.key === '?' && !['INPUT', 'TEXTAREA'].includes(e.target?.tagName) && !e.target?.isContentEditable) {
+        e.preventDefault();
+        setShortcutsOpen(prev => !prev);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
         setPaletteOpen(prev => !prev);
@@ -39,6 +47,8 @@ export default function AppLayout() {
 
   return (
     <div className={`app-layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
+      <ApiWakingUpBanner />
+      {sidebarOpen && <div className="sidebar-mobile-backdrop" onClick={toggleSidebar} aria-hidden="true" />}
       <Sidebar isOpen={sidebarOpen} currentPath={location.pathname} />
       <div className="app-main">
         <TopBar
@@ -52,6 +62,7 @@ export default function AppLayout() {
         </div>
       </div>
       <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <KeyboardShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

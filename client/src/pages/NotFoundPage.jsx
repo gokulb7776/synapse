@@ -1,0 +1,31 @@
+import { Link } from 'react-router-dom';
+import { BRAND } from '../brand.js';
+import { LogoMark } from '../components/brand/Logo.jsx';
+import './notfound.css';
+
+export default function NotFoundPage() {
+  return (
+    <div className="notfound-wrapper">
+      <div className="notfound-container">
+        <div className="notfound-logo">
+          <LogoMark size={32} />
+          <span className="notfound-brand">{BRAND.name}</span>
+        </div>
+
+        <div className="notfound-card">
+          <div className="notfound-badge">404</div>
+          <h1 className="notfound-title">{BRAND.notFound.title}</h1>
+          <p className="notfound-desc">{BRAND.notFound.description}</p>
+          <div className="notfound-actions">
+            <Link to="/app" className="btn btn-primary notfound-btn">
+              Open Notes
+            </Link>
+            <Link to="/" className="btn btn-secondary notfound-btn">
+              {BRAND.notFound.backHome}
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
