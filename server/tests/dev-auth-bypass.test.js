@@ -115,3 +115,32 @@ describe('Dev Auth Bypass Guard & Isolation Tests', () => {
     });
   });
 });
+
+  it('uses DEV_BYPASS_UID from env var and never trusts request headers/params', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.DEV_AUTH_BYPASS = 'true';
+    process.env.DEV_BYPASS_UID = 'custom-env-uid-999';
+    process.env.DEV_BYPASS_EMAIL = 'custom@env.local';
+
+    const req = {
+      headers: {
+        authorization: 'Bearer dev-bypass-token',
+        'x-user-id': 'attacker-spoofed-uid',
+      },
+      query: { id: 'spoofed-id' },
+      body: { id: 'spoofed-id' },
+    };
+    const res = {
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn().mockReturnThis(),
+    };
+    const next = vi.fn();
+
+    await requireAuth(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.user).toEqual({
+      id: 'custom-env-uid-999',
+      email: 'custom@env.local',
+    });
+  });
