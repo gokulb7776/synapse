@@ -468,7 +468,7 @@ export default function InteractiveHeroBackground() {
     const handleKeyDown = (e) => {
       if (e.key === '`' || e.code === 'Backquote') {
         debugMask = !debugMask;
-        if (import.meta.env.DEV) {
+        if ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_HOOKS === 'true')) {
           setDebugActive(debugMask);
           setDebugInfo({
             dps: currentDps,
@@ -678,7 +678,7 @@ export default function InteractiveHeroBackground() {
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-      if (import.meta.env.DEV) {
+      if ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_HOOKS === 'true')) {
         drawCount++;
         if (now - lastDpsTimestamp >= 1000) {
           currentDps = Math.round((drawCount * 1000) / (now - lastDpsTimestamp));
@@ -804,7 +804,7 @@ export default function InteractiveHeroBackground() {
             dirtyB = true;
           }
 
-          if (typeof window !== 'undefined') {
+          if ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_HOOKS === 'true') && typeof window !== 'undefined') {
             window.__heroVideos = {
               get videoA() { return videoA; },
               get videoB() { return videoB; },
@@ -836,12 +836,28 @@ export default function InteractiveHeroBackground() {
               render();
               return true;
             };
+            window.__toggleDebugMask = () => {
+              debugMask = !debugMask;
+              setDebugActive(debugMask);
+              return debugMask;
+            };
+            window.__jumpToSeam = (seamTime = 0.0) => {
+              if (videoA) {
+                videoA.currentTime = seamTime;
+                dirtyA = true;
+              }
+              if (videoB && typeof videoB.duration === 'number') {
+                videoB.currentTime = (seamTime + videoB.duration * 0.37) % videoB.duration;
+                dirtyB = true;
+              }
+              render();
+            };
           }
 
           animationFrameId = requestAnimationFrame(render);
         };
 
-        if (typeof window !== 'undefined') {
+        if ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_HOOKS === 'true') && typeof window !== 'undefined') {
           window.__heroStartVideos = startVideos;
         }
 
@@ -877,10 +893,14 @@ export default function InteractiveHeroBackground() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
 
-      if (typeof window !== 'undefined') {
+      if ((import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_HOOKS === 'true') && typeof window !== 'undefined') {
         delete window.__heroVideos;
         delete window.__heroSeek;
         delete window.__heroStartVideos;
+        delete window.__toggleDebugMask;
+        delete window.__jumpToSeam;
+        delete window.__heroDrawCallsPerSec;
+        delete window.__heroDrawCallHistory;
       }
       if (rvfcHandleA && videoA?.cancelVideoFrameCallback) videoA.cancelVideoFrameCallback(rvfcHandleA);
       if (rvfcHandleB && videoB?.cancelVideoFrameCallback) videoB.cancelVideoFrameCallback(rvfcHandleB);
@@ -961,7 +981,7 @@ export default function InteractiveHeroBackground() {
         className={`hero-webgl-canvas ${canvasReady ? 'is-ready' : ''}`}
         onTransitionEnd={handleCanvasTransitionEnd}
       />
-      {import.meta.env.DEV && debugActive && (
+      {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEBUG_HOOKS === 'true') && debugActive && (
         <div
           className="hero-debug-overlay"
           style={{
