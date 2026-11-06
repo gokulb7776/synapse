@@ -91,14 +91,6 @@ export function AuthProvider({ children }) {
     clearError: () => setError(null),
   };
 
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem('synapse_auth_active', 'true');
-    } else {
-      localStorage.removeItem('synapse_auth_active');
-    }
-  }, [user]);
-
   return (
     <AuthContext.Provider value={value}>
       {children}
