@@ -11,6 +11,7 @@ import notesRouter from './routes/notes.js';
 import healthRouter from './routes/health.js';
 import graphRouter from './routes/graph.js';
 import tagsRouter from './routes/tags.js';
+import pathRouter from './routes/path.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -53,6 +54,7 @@ app.use('/health', healthRouter);
 app.use('/notes', notesRouter);
 app.use('/graph', graphRouter);
 app.use('/tags', tagsRouter);
+app.use('/path', pathRouter);
 
 // ─── Error handler ───────────────────────────────────────────────
 

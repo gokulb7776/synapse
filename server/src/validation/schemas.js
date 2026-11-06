@@ -36,8 +36,8 @@ export const searchQuerySchema = z.object({
 });
 
 export const pathQuerySchema = z.object({
-  from: z.string().uuid('Invalid source note ID'),
-  to: z.string().uuid('Invalid target note ID'),
+  from: z.string({ required_error: 'from parameter is required' }).trim().min(1, 'from parameter is required'),
+  to: z.string({ required_error: 'to parameter is required' }).trim().min(1, 'to parameter is required'),
 });
 
 /**
