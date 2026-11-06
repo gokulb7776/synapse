@@ -2,6 +2,7 @@ import { BRAND } from '../brand.js';
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import NoteEditor from '../components/editor/NoteEditor.jsx';
+import ImportModal from '../components/import/ImportModal.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States.jsx';
 import { useNotes } from '../hooks/useNotes.js';
 import { notesApi } from '../services/api.js';
@@ -16,6 +17,7 @@ export default function DashboardPage() {
   const { notes, loading, error, createNote, updateNote, deleteNote, fetchNotes } = useNotes();
   const [activeNote, setActiveNote] = useState(null);
   const [noteLoading, setNoteLoading] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   // Load specific note when noteId changes
   useEffect(() => {
@@ -75,12 +77,26 @@ export default function DashboardPage() {
       <div className="notes-list">
         <div className="notes-list-header">
           <h2>Notes</h2>
-          <button className="btn-create" onClick={handleCreateNote} aria-label="Create new note">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              <line x1="12" y1="5" x2="12" y2="19"/>
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-          </button>
+          <div className="notes-header-actions">
+            <button
+              className="btn-icon-action btn-import"
+              onClick={() => setImportOpen(true)}
+              title="Import notes (.md)"
+              aria-label="Import notes"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </button>
+            <button className="btn-create" onClick={handleCreateNote} aria-label="Create new note" title="Create note">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -147,6 +163,11 @@ export default function DashboardPage() {
           />
         )}
       </div>
+      <ImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImportSuccess={() => fetchNotes()}
+      />
     </div>
   );
 }

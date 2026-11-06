@@ -163,3 +163,29 @@
     max-height: 40vh;
   }
 }
+
+.notes-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-icon-action {
+  background: transparent;
+  border: 1px solid var(--border-subtle, #252b3b);
+  color: var(--text-muted, #718096);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-icon-action:hover {
+  color: var(--text-primary, #ffffff);
+  border-color: var(--border-strong, #4a5568);
+  background: rgba(255, 255, 255, 0.04);
+}

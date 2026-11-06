@@ -161,3 +161,49 @@ export const healthApi = {
     }
   },
 };
+
+// ─── Import API ─────────────────────────────────────────────────
+
+export const importApi = {
+  async upload(formData, onProgress) {
+    const token = await getIdToken();
+    if (!token) throw new Error('Not authenticated');
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_URL}/import`);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      if (xhr.upload && onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            onProgress(percent);
+          }
+        };
+      }
+
+      xhr.onload = () => {
+        let json = {};
+        try {
+          json = JSON.parse(xhr.responseText);
+        } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(json);
+        } else {
+          const err = new Error(json.error || `Import failed with status ${xhr.status}`);
+          err.status = xhr.status;
+          err.code = json.code;
+          err.details = json;
+          reject(err);
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error('Network error during import upload'));
+      };
+
+      xhr.send(formData);
+    });
+  },
+};
