@@ -197,12 +197,35 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
 
   const handleCopyCypher = useCallback(() => {
     if (!activeCypher) return;
-    navigator.clipboard.writeText(activeCypher).then(() => {
+
+    function fallbackCopy() {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = activeCypher;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch (err) {
+        console.warn('Fallback copy error:', err);
+      }
       setCopiedCypher(true);
       setTimeout(() => setCopiedCypher(false), 2000);
-    }).catch(err => {
-      console.error('Copy failed:', err);
-    });
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(activeCypher).then(() => {
+        setCopiedCypher(true);
+        setTimeout(() => setCopiedCypher(false), 2000);
+      }).catch(() => {
+        fallbackCopy();
+      });
+    } else {
+      fallbackCopy();
+    }
   }, [activeCypher]);
 
   // Rate limit countdown timer
