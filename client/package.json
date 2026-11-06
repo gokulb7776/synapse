@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "firebase-tools": "^13.29.1",
     "vite": "^6.0.0"
   }
 }
