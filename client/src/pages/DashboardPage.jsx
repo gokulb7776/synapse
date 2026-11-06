@@ -5,7 +5,7 @@ import NoteEditor from '../components/editor/NoteEditor.jsx';
 import ImportModal from '../components/import/ImportModal.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States.jsx';
 import { useNotes } from '../hooks/useNotes.js';
-import { notesApi } from '../services/api.js';
+import { notesApi, exportApi } from '../services/api.js';
 import './dashboard.css';
 
 /**
@@ -18,6 +18,7 @@ export default function DashboardPage() {
   const [activeNote, setActiveNote] = useState(null);
   const [noteLoading, setNoteLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Load specific note when noteId changes
   useEffect(() => {
@@ -34,6 +35,18 @@ export default function DashboardPage() {
       setActiveNote(null);
     }
   }, [noteId]);
+
+  const handleExport = useCallback(async () => {
+    try {
+      setExporting(true);
+      await exportApi.download();
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert(err.message || 'Export failed');
+    } finally {
+      setExporting(false);
+    }
+  }, []);
 
   const handleCreateNote = useCallback(async () => {
     try {
@@ -88,6 +101,19 @@ export default function DashboardPage() {
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="17 8 12 3 7 8"/>
                 <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </button>
+            <button
+              className="btn-icon-action btn-export"
+              onClick={handleExport}
+              disabled={exporting}
+              title="Export notes (ZIP)"
+              aria-label="Export notes as ZIP"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
             </button>
             <button className="btn-create" onClick={handleCreateNote} aria-label="Create new note" title="Create note">
