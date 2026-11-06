@@ -120,6 +120,35 @@ export const tagsApi = {
   },
 };
 
+// ─── Path API ───────────────────────────────────────────────────
+
+export const pathApi = {
+  find(from, to) {
+    const params = new URLSearchParams({ from, to }).toString();
+    return request(`/path?${params}`);
+  },
+};
+
+// ─── Search API ─────────────────────────────────────────────────
+
+export const searchApi = {
+  query(q, limit = 20) {
+    const params = new URLSearchParams({ q, limit: String(limit) }).toString();
+    return request(`/search?${params}`);
+  },
+};
+
+// ─── Insights API ───────────────────────────────────────────────
+
+export const insightsApi = {
+  get() {
+    return request('/insights');
+  },
+  recompute() {
+    return request('/insights/recompute', { method: 'POST' });
+  },
+};
+
 // ─── Health API ─────────────────────────────────────────────────
 
 export const healthApi = {

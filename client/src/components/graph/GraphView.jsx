@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import cytoscape from 'cytoscape';
 import fcose from 'cytoscape-fcose';
-import { graphApi, tagsApi } from '../../services/api.js';
+import { graphApi, tagsApi, pathApi } from '../../services/api.js';
 import { useGraphContext } from '../../context/GraphContext.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../common/States.jsx';
 import './graph.css';
@@ -91,6 +91,27 @@ const GRAPH_STYLES = [
     },
   },
   {
+    selector: 'node.path-node',
+    style: {
+      'background-color': '#7b9fff',
+      'border-color': '#ffffff',
+      'border-width': 3,
+      'color': '#ffffff',
+      'font-weight': 600,
+      'z-index': 1000,
+    },
+  },
+  {
+    selector: 'edge.path-edge',
+    style: {
+      'line-color': '#7b9fff',
+      'target-arrow-color': '#7b9fff',
+      'width': 3.5,
+      'opacity': 1,
+      'z-index': 999,
+    },
+  },
+  {
     selector: 'edge.dimmed',
     style: {
       'opacity': 0.06,
@@ -120,6 +141,23 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [error, setError] = useState(null);
   const { activeCypher, setActiveCypher } = useGraphContext();
   const [selectedNodeInfo, setSelectedNodeInfo] = useState(null);
+
+  // Path Mode state
+  const [pathMode, setPathMode] = useState(false);
+  const [pathFrom, setPathFrom] = useState('');
+  const [pathTo, setPathTo] = useState('');
+  const [pathResult, setPathResult] = useState(null);
+  const [pathLoading, setPathLoading] = useState(false);
+  const [pathError, setPathError] = useState(null);
+
+  const pathModeRef = useRef(pathMode);
+  pathModeRef.current = pathMode;
+  const pathFromRef = useRef(pathFrom);
+  pathFromRef.current = pathFrom;
+  const pathToRef = useRef(pathTo);
+  pathToRef.current = pathTo;
+  const pathResultRef = useRef(pathResult);
+  pathResultRef.current = pathResult;
 
   // Fetch tags from GET /tags to populate tag dropdown with counts
   const fetchTags = useCallback(async () => {
@@ -202,6 +240,72 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     return [...nodes, ...edges];
   }, [graphData]);
 
+  const handleFindPath = useCallback(async (overrideFrom, overrideTo) => {
+    const fromId = overrideFrom !== undefined ? overrideFrom : pathFrom;
+    const toId = overrideTo !== undefined ? overrideTo : pathTo;
+    if (!fromId || !toId) return;
+
+    setPathLoading(true);
+    setPathError(null);
+    try {
+      const res = await pathApi.find(fromId, toId);
+      setPathResult(res);
+
+      if (cyRef.current) {
+        const cy = cyRef.current;
+        cy.elements().removeClass('highlighted path-node path-edge dimmed');
+
+        if (res.found && res.nodes && res.nodes.length > 0) {
+          cy.elements().addClass('dimmed');
+          const nodeSelector = res.nodes.map(n => `#${CSS.escape(n.id)}`).join(', ');
+          const pathNodes = cy.$(nodeSelector);
+          pathNodes.removeClass('dimmed').addClass('highlighted path-node');
+
+          if (res.edges && res.edges.length > 0) {
+            res.edges.forEach(e => {
+              const edgeSel = `edge[source = "${e.source}"][target = "${e.target}"], edge[source = "${e.target}"][target = "${e.source}"]`;
+              cy.$(edgeSel).removeClass('dimmed').addClass('highlighted path-edge');
+            });
+          }
+
+          if (pathNodes.length > 0) {
+            cy.fit(pathNodes, 80);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Failed to find path:', err);
+      setPathError(err.message || 'Failed to find path');
+      setPathResult({ found: false });
+    } finally {
+      setPathLoading(false);
+    }
+  }, [pathFrom, pathTo]);
+
+  const handleClearPath = useCallback(() => {
+    setPathFrom('');
+    setPathTo('');
+    setPathResult(null);
+    setPathError(null);
+    if (cyRef.current) {
+      cyRef.current.elements().removeClass('highlighted path-node path-edge dimmed');
+    }
+  }, []);
+
+  const handleJumpToNode = useCallback((nodeId) => {
+    if (cyRef.current) {
+      const cy = cyRef.current;
+      const el = cy.$(`#${CSS.escape(nodeId)}`);
+      if (el.length > 0) {
+        cy.animate({
+          center: { eles: el },
+          zoom: Math.max(cy.zoom(), 1.4),
+          duration: 350,
+        });
+      }
+    }
+  }, []);
+
   // Initialize and update Cytoscape instance
   useEffect(() => {
     if (!containerRef.current || loading || error) return;
@@ -249,13 +353,14 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       cy.layout({ name: 'cose', animate: false, fit: true, padding: 40 }).run();
     }
 
-    // Hover interactions: highlight node + neighbors and dim everything else
+    // Hover interactions: highlight node + neighbors and dim everything else (only when path result is not active)
     cy.on('mouseover', 'node', (e) => {
       const node = e.target;
-      const neighborhood = node.neighborhood().add(node);
-
-      cy.elements().addClass('dimmed');
-      neighborhood.removeClass('dimmed').addClass('highlighted');
+      if (!pathResultRef.current) {
+        const neighborhood = node.neighborhood().add(node);
+        cy.elements().addClass('dimmed');
+        neighborhood.removeClass('dimmed').addClass('highlighted');
+      }
 
       setSelectedNodeInfo({
         id: node.id(),
@@ -267,14 +372,35 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     });
 
     cy.on('mouseout', 'node', () => {
-      cy.elements().removeClass('dimmed').removeClass('highlighted');
+      if (!pathResultRef.current) {
+        cy.elements().removeClass('dimmed').removeClass('highlighted');
+      }
       setSelectedNodeInfo(null);
     });
 
-    // Click node opens note
+    // Click node opens note or selects for path in pathMode
     cy.on('tap', 'node', (e) => {
       const node = e.target;
       const noteId = node.id();
+
+      if (pathModeRef.current) {
+        if (!pathFromRef.current) {
+          setPathFrom(noteId);
+        } else if (!pathToRef.current) {
+          setPathTo(noteId);
+          handleFindPath(pathFromRef.current, noteId);
+        } else {
+          setPathFrom(noteId);
+          setPathTo('');
+          setPathResult(null);
+          if (cyRef.current) {
+            cyRef.current.elements().removeClass('highlighted path-node path-edge dimmed');
+            cy.$(`#${CSS.escape(noteId)}`).addClass('highlighted path-node');
+          }
+        }
+        return;
+      }
+
       if (onSelectNote) {
         onSelectNote(noteId);
       } else {
@@ -314,6 +440,14 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     const found = graphData.nodes.find(n => n.id === centerNoteId);
     return found ? found.title : 'Selected Note';
   }, [centerNoteId, graphData.nodes]);
+
+  const pathFromTitle = useMemo(() => {
+    return graphData.nodes.find(n => n.id === pathFrom)?.title || 'Source Note';
+  }, [graphData.nodes, pathFrom]);
+
+  const pathToTitle = useMemo(() => {
+    return graphData.nodes.find(n => n.id === pathTo)?.title || 'Target Note';
+  }, [graphData.nodes, pathTo]);
 
   return (
     <div className="graph-page">
@@ -386,6 +520,24 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
 
         {/* Zoom & View Controls */}
         <div className="graph-toolbar-group graph-view-controls">
+          <button
+            className={`graph-btn ${pathMode ? 'graph-btn--active' : ''}`}
+            onClick={() => {
+              setPathMode(prev => {
+                if (prev) handleClearPath();
+                return !prev;
+              });
+            }}
+            title={pathMode ? 'Exit path mode' : 'Find shortest path between two notes'}
+            aria-pressed={pathMode}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '5px' }}>
+              <circle cx="6" cy="19" r="3"/>
+              <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>
+              <polyline points="18 2 21 5 18 8"/>
+            </svg>
+            Path
+          </button>
           <button className="graph-btn" onClick={handleZoomIn} title="Zoom in" aria-label="Zoom in">
             +
           </button>
@@ -397,6 +549,102 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           </button>
         </div>
       </div>
+
+      {/* Path Mode Bar */}
+      {pathMode && (
+        <div className="graph-path-bar" role="region" aria-label="Path finder controls">
+          <div className="graph-path-inputs">
+            <div className="graph-path-picker">
+              <label htmlFor="path-from-select" className="graph-control-label">From:</label>
+              <select
+                id="path-from-select"
+                className="graph-select"
+                value={pathFrom}
+                onChange={(e) => {
+                  setPathFrom(e.target.value);
+                  if (pathTo) handleFindPath(e.target.value, pathTo);
+                }}
+              >
+                <option value="">Select source note (or click graph)...</option>
+                {graphData.nodes.map(n => (
+                  <option key={n.id} value={n.id}>
+                    {n.title}{n.isStub ? ' (stub)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              className="graph-btn graph-btn-swap"
+              onClick={() => {
+                const nextFrom = pathTo;
+                const nextTo = pathFrom;
+                setPathFrom(nextFrom);
+                setPathTo(nextTo);
+                if (nextFrom && nextTo) handleFindPath(nextFrom, nextTo);
+              }}
+              title="Swap From and To"
+              aria-label="Swap source and target notes"
+              disabled={!pathFrom && !pathTo}
+            >
+              ⇄
+            </button>
+
+            <div className="graph-path-picker">
+              <label htmlFor="path-to-select" className="graph-control-label">To:</label>
+              <select
+                id="path-to-select"
+                className="graph-select"
+                value={pathTo}
+                onChange={(e) => {
+                  setPathTo(e.target.value);
+                  if (pathFrom) handleFindPath(pathFrom, e.target.value);
+                }}
+              >
+                <option value="">Select target note (or click graph)...</option>
+                {graphData.nodes.map(n => (
+                  <option key={n.id} value={n.id}>
+                    {n.title}{n.isStub ? ' (stub)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              className="btn btn-sm btn-solid"
+              onClick={() => handleFindPath()}
+              disabled={!pathFrom || !pathTo || pathLoading}
+            >
+              {pathLoading ? 'Finding...' : 'Find Path'}
+            </button>
+
+            {(pathFrom || pathTo || pathResult) && (
+              <button
+                className="btn btn-sm btn-outline"
+                onClick={handleClearPath}
+                title="Clear path selection"
+              >
+                Clear
+              </button>
+            )}
+
+            <button
+              className="graph-btn-close-path"
+              onClick={() => {
+                setPathMode(false);
+                handleClearPath();
+              }}
+              title="Close Path Mode"
+              aria-label="Close Path Mode"
+            >
+              ×
+            </button>
+          </div>
+          <div className="graph-path-hint">
+            Tip: Click any note on the graph to set source or target
+          </div>
+        </div>
+      )}
 
       {/* Main Canvas Area */}
       <div className="graph-canvas-wrapper">
@@ -432,6 +680,62 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
               )}
             </div>
             <div className="graph-node-tooltip-hint">Click to open note</div>
+          </div>
+        )}
+
+        {/* Path Hop List Panel */}
+        {pathResult && pathResult.found && (
+          <div className="graph-path-panel" role="region" aria-label="Path hop list">
+            <div className="graph-path-header">
+              <div className="graph-path-title-group">
+                <span className="graph-path-badge">
+                  {pathResult.nodes.length - 1} {pathResult.nodes.length - 1 === 1 ? 'hop' : 'hops'}
+                </span>
+                <h4>Shortest Path</h4>
+              </div>
+              <button
+                className="graph-panel-close"
+                onClick={() => setPathResult(null)}
+                aria-label="Close path panel"
+              >
+                ×
+              </button>
+            </div>
+
+            <ol className="graph-path-hops">
+              {pathResult.nodes.map((node, idx) => (
+                <li key={node.id} className="graph-path-hop-item">
+                  <button
+                    className="graph-path-hop-btn"
+                    onClick={() => handleJumpToNode(node.id)}
+                    title={`Center on ${node.title}`}
+                  >
+                    <span className="graph-path-hop-badge">
+                      {idx === 0 ? 'Start' : idx === pathResult.nodes.length - 1 ? 'End' : `${idx}`}
+                    </span>
+                    <span className="graph-path-hop-name">{node.title}</span>
+                    {node.isStub && <span className="stub-indicator">stub</span>}
+                  </button>
+                  {idx < pathResult.nodes.length - 1 && (
+                    <div className="graph-path-hop-arrow" aria-hidden="true">↓</div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {/* Clear No-Path State */}
+        {pathResult && !pathResult.found && (
+          <div className="graph-path-panel graph-path-empty" role="status">
+            <div className="graph-path-empty-icon">✕</div>
+            <h4>No Path Found</h4>
+            <p>
+              No connection exists between <strong>{pathFromTitle}</strong> and <strong>{pathToTitle}</strong> within 10 hops.
+            </p>
+            <button className="btn btn-sm btn-outline" onClick={handleClearPath}>
+              Reset Selection
+            </button>
           </div>
         )}
 
