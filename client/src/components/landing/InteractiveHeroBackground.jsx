@@ -44,6 +44,8 @@ uniform vec2 u_maskCenter;        // real layout bounding center in UV space
 uniform vec2 u_maskHalfSize;      // real layout bounding half size + padding in UV space
 uniform vec2 u_ledeCenter;        // tighter lede center in UV space
 uniform vec2 u_ledeHalfSize;      // tighter lede half size + padding in UV space
+uniform vec2 u_buttonsCenter;     // hero buttons center in UV space
+uniform vec2 u_buttonsHalfSize;   // hero buttons half size + padding in UV space
 uniform float u_statsTop;         // top of stats row in UV space
 
 void main() {
@@ -139,19 +141,25 @@ void main() {
   float ledeDim = smoothstep(0.60, 1.45, ledeDist);
   float ledeMask = mix(0.15, 1.0, ledeDim);
 
-  // 11. Bottom attenuation band under stats row (positioned from stats rect, dims to ~35%)
+  // 11. Hero actions button attenuation mask (dims to ~30% with soft edge)
+  vec2 buttonsDiff = (uv - u_buttonsCenter) / max(vec2(0.001), u_buttonsHalfSize);
+  float buttonsDist = length(buttonsDiff);
+  float buttonsDim = smoothstep(0.65, 1.45, buttonsDist);
+  float buttonsMask = mix(0.30, 1.0, buttonsDim);
+
+  // 12. Bottom attenuation band under stats row (positioned from stats rect, dims to ~35%)
   float statsRamp = smoothstep(0.0, u_statsTop, uv.y);
   float statsMask = mix(0.35, 1.0, statsRamp);
 
-  // 12. Soft Edge Vignette
+  // 13. Soft Edge Vignette
   vec2 vigCoord = (v_uv - 0.5) * vec2(screenAspect > 1.0 ? 1.0 : screenAspect, screenAspect > 1.0 ? 1.0 / screenAspect : 1.0);
   float vigDist = length(vigCoord);
   float vignette = smoothstep(0.72, 0.32, vigDist);
 
-  // 13. Output Color with optional Red Debug Mask Overlay
-  vec3 finalColor = videoColor * textMask * ledeMask * statsMask * vignette;
+  // 14. Output Color with optional Red Debug Mask Overlay
+  vec3 finalColor = videoColor * textMask * ledeMask * buttonsMask * statsMask * vignette;
   if (u_debugMask > 0.5) {
-    float maskIntensity = (1.0 - textDim) * 0.4 + (1.0 - ledeDim) * 0.4 + (1.0 - statsRamp) * 0.3;
+    float maskIntensity = (1.0 - textDim) * 0.35 + (1.0 - ledeDim) * 0.35 + (1.0 - buttonsDim) * 0.30 + (1.0 - statsRamp) * 0.25;
     finalColor = mix(finalColor, vec3(0.95, 0.12, 0.12), clamp(maskIntensity * 0.72, 0.0, 1.0));
   }
   outColor = vec4(finalColor, 1.0);
@@ -314,6 +322,8 @@ export default function InteractiveHeroBackground() {
     let maskHalfSize = { x: 0.34, y: 0.22 };
     let ledeCenter = { x: 0.5, y: 0.28 };
     let ledeHalfSize = { x: 0.22, y: 0.06 };
+    let buttonsCenter = { x: 0.5, y: 0.22 };
+    let buttonsHalfSize = { x: 0.22, y: 0.05 };
     let statsTop = 0.12;
 
     const updateTextMaskBounds = () => {
@@ -359,6 +369,23 @@ export default function InteractiveHeroBackground() {
           y: Math.max(0.1, Math.min(0.9, centerY)),
         };
         ledeHalfSize = {
+          x: Math.max(0.15, halfW),
+          y: Math.max(0.04, halfH),
+        };
+      }
+
+      const actionsEl = document.querySelector('.hero-actions');
+      if (actionsEl) {
+        const rect = actionsEl.getBoundingClientRect();
+        const centerX = (rect.left + rect.right) * 0.5 / vw;
+        const centerY = 1.0 - ((rect.top + rect.bottom) * 0.5 / vh);
+        const halfW = (rect.width * 0.5 / vw) + 0.06;
+        const halfH = (rect.height * 0.5 / vh) + 0.045;
+        buttonsCenter = {
+          x: Math.max(0.1, Math.min(0.9, centerX)),
+          y: Math.max(0.1, Math.min(0.9, centerY)),
+        };
+        buttonsHalfSize = {
           x: Math.max(0.15, halfW),
           y: Math.max(0.04, halfH),
         };
@@ -645,6 +672,8 @@ export default function InteractiveHeroBackground() {
       gl.uniform2f(uLocs.maskHalfSize, maskHalfSize.x, maskHalfSize.y);
       gl.uniform2f(uLocs.ledeCenter, ledeCenter.x, ledeCenter.y);
       gl.uniform2f(uLocs.ledeHalfSize, ledeHalfSize.x, ledeHalfSize.y);
+      gl.uniform2f(uLocs.buttonsCenter, buttonsCenter.x, buttonsCenter.y);
+      gl.uniform2f(uLocs.buttonsHalfSize, buttonsHalfSize.x, buttonsHalfSize.y);
       gl.uniform1f(uLocs.statsTop, statsTop);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -723,6 +752,8 @@ export default function InteractiveHeroBackground() {
           maskHalfSize: gl.getUniformLocation(program, 'u_maskHalfSize'),
           ledeCenter: gl.getUniformLocation(program, 'u_ledeCenter'),
           ledeHalfSize: gl.getUniformLocation(program, 'u_ledeHalfSize'),
+          buttonsCenter: gl.getUniformLocation(program, 'u_buttonsCenter'),
+          buttonsHalfSize: gl.getUniformLocation(program, 'u_buttonsHalfSize'),
           statsTop: gl.getUniformLocation(program, 'u_statsTop'),
         };
 
