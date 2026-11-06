@@ -7,7 +7,17 @@ import './landing.css';
 const InteractiveHeroBackground = lazy(() => import('../components/landing/InteractiveHeroBackground.jsx'));
 
 /**
- * Lightweight helper to detect session without importing Firebase SDK on landing.
+ * Lightweight hook to detect authenticated user session on the landing page
+ * without importing the heavy (~170 kB) Firebase Auth Web SDK bundle.
+ *
+ * NOTE ON INTERNAL FIREBASE IMPLEMENTATION DETAIL:
+ * This check inspects Firebase Web SDK's internal IndexedDB database ('firebaseLocalStorageDb')
+ * and object store ('firebaseLocalStorage'), where Firebase persists the active user token.
+ * Because this relies on an internal Firebase storage convention, all IndexedDB access is
+ * defensively wrapped in nested try/catch blocks with error event handlers.
+ * If IndexedDB is blocked, unsupported, throws an access error (e.g. in strict private browsing),
+ * or if Firebase changes its internal database schema in a future version, it gracefully falls
+ * back to the signed-out state.
  */
 function useIsSignedIn() {
   const [signedIn, setSignedIn] = useState(() => {
@@ -15,7 +25,11 @@ function useIsSignedIn() {
     if (import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true') {
       return true;
     }
-    return localStorage.getItem('synapse_auth_active') === 'true';
+    try {
+      return localStorage.getItem('synapse_auth_active') === 'true';
+    } catch {
+      return false;
+    }
   });
 
   useEffect(() => {
@@ -23,35 +37,70 @@ function useIsSignedIn() {
       setSignedIn(true);
       return;
     }
-    if (typeof window !== 'undefined' && 'indexedDB' in window) {
-      try {
-        const req = window.indexedDB.open('firebaseLocalStorageDb');
-        req.onsuccess = () => {
+
+    if (typeof window === 'undefined' || !('indexedDB' in window)) {
+      setSignedIn(false);
+      return;
+    }
+
+    try {
+      const req = window.indexedDB.open('firebaseLocalStorageDb');
+
+      req.onerror = () => {
+        // Fall back cleanly to signed-out state
+        setSignedIn(false);
+      };
+
+      req.onblocked = () => {
+        setSignedIn(false);
+      };
+
+      req.onsuccess = () => {
+        try {
           const db = req.result;
-          if (db.objectStoreNames.contains('firebaseLocalStorage')) {
-            const tx = db.transaction('firebaseLocalStorage', 'readonly');
-            const store = tx.objectStore('firebaseLocalStorage');
-            const getAll = store.getAll();
-            getAll.onsuccess = () => {
+          if (!db.objectStoreNames.contains('firebaseLocalStorage')) {
+            setSignedIn(false);
+            db.close();
+            return;
+          }
+
+          const tx = db.transaction('firebaseLocalStorage', 'readonly');
+          const store = tx.objectStore('firebaseLocalStorage');
+          const getAll = store.getAll();
+
+          getAll.onsuccess = () => {
+            try {
               const items = getAll.result || [];
               const hasUser = items.some(item => item && item.value && item.value.uid);
               if (hasUser) {
                 setSignedIn(true);
-                localStorage.setItem('synapse_auth_active', 'true');
+                try {
+                  localStorage.setItem('synapse_auth_active', 'true');
+                } catch {}
               } else {
                 setSignedIn(false);
-                localStorage.removeItem('synapse_auth_active');
+                try {
+                  localStorage.removeItem('synapse_auth_active');
+                } catch {}
               }
+            } catch {
+              setSignedIn(false);
+            } finally {
               db.close();
-            };
-            getAll.onerror = () => db.close();
-          } else {
+            }
+          };
+
+          getAll.onerror = () => {
+            setSignedIn(false);
             db.close();
-          }
-        };
-      } catch {
-        // ignore
-      }
+          };
+        } catch {
+          setSignedIn(false);
+        }
+      };
+    } catch {
+      // Defensive fallback to signed-out state on any unexpected error
+      setSignedIn(false);
     }
   }, []);
 
