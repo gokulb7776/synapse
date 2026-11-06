@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getSession } from '../config/neo4j.js';
 import { parseNote, normalizeTitle, rewriteWikiLinks, extractSnippet } from '../utils/parser.js';
 import { diffLinks, diffTags } from './linkSyncService.js';
+import { scheduleDebouncedRecompute } from './insightsService.js';
 
 /**
  * Create a new note. If a stub with the same normalized title exists, promote it.
@@ -73,6 +74,8 @@ export async function createNote(userId, { title, body, seeded = false }) {
     await syncTags(tx, userId, actualId, [], tags, isSeeded);
 
     await tx.commit();
+
+    scheduleDebouncedRecompute(userId);
 
     return {
       note: {
@@ -253,6 +256,8 @@ export async function updateNote(userId, noteId, updates) {
 
     await tx.commit();
 
+    scheduleDebouncedRecompute(userId);
+
     return {
       note: {
         id: noteId,
@@ -320,6 +325,7 @@ export async function deleteNote(userId, noteId) {
     }
 
     await tx.commit();
+    scheduleDebouncedRecompute(userId);
     return { success: true };
   } catch (err) {
     await tx.rollback();

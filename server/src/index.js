@@ -13,6 +13,7 @@ import graphRouter from './routes/graph.js';
 import tagsRouter from './routes/tags.js';
 import pathRouter from './routes/path.js';
 import searchRouter from './routes/search.js';
+import insightsRouter from './routes/insights.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -57,6 +58,7 @@ app.use('/graph', graphRouter);
 app.use('/tags', tagsRouter);
 app.use('/path', pathRouter);
 app.use('/search', searchRouter);
+app.use('/insights', insightsRouter);
 
 // ─── Error handler ───────────────────────────────────────────────
 
