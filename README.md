@@ -78,6 +78,17 @@ See `server/.env.example` and `client/.env.example` for the full list.
 
 - **App Name & Branding**: In the Firebase Console (Project Settings and Google Cloud OAuth Consent Screen), ensure the public-facing project name and OAuth consent screen app name are set to **"Synapse"**.
 - **Production Guard**: The development auth bypass flags (`VITE_AUTH_BYPASS` and `DEV_AUTH_BYPASS`) are strictly for local offline development and must **never** be set in production.
+- **Firebase Auth Emulator**: To run the Firebase Auth emulator for local testing without adding it as a project dependency:
+  ```bash
+  npx firebase-tools@latest emulators:start --only auth
+  ```
+  *(Requires Node >= 20)*
+
+  When running against the emulator, the server requires:
+  ```bash
+  FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
+  ```
+  *(Development only; must never be set in production)*
 
 ## Graph Schema
 
