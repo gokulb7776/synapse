@@ -809,13 +809,21 @@ export default function InteractiveHeroBackground() {
               get videoA() { return videoA; },
               get videoB() { return videoB; },
             };
-            window.__heroSeek = async (timeA, timeB) => {
+            window.__heroSeek = async (timeA, timeB, rateA, rateB) => {
               if (!videoA) return false;
               videoA.pause();
               videoA.currentTime = timeA;
+              if (typeof rateA === 'number') {
+                targetRateA = rateA;
+                try { videoA.playbackRate = rateA; } catch {}
+              }
               if (videoB && typeof timeB === 'number') {
                 videoB.pause();
                 videoB.currentTime = timeB;
+                if (typeof rateB === 'number') {
+                  targetRateB = rateB;
+                  try { videoB.playbackRate = rateB; } catch {}
+                }
               }
               dirtyA = true;
               dirtyB = true;
