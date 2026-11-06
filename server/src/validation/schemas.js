@@ -31,8 +31,12 @@ export const graphQuerySchema = z.object({
 });
 
 export const searchQuerySchema = z.object({
-  q: z.string().min(1, 'Search query is required').max(200),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  q: z
+    .string({ required_error: 'Search query is required' })
+    .trim()
+    .min(1, 'Search query cannot be empty')
+    .max(200, 'Search query must be at most 200 characters'),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
 });
 
 export const pathQuerySchema = z.object({
