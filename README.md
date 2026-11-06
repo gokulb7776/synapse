@@ -45,8 +45,8 @@ graph TD
 ## Quick Start
 
 ### Prerequisites
-- Node.js 18+
-- npm (bundled with Node.js 18+)
+- Node.js >= 20 (Node 22 LTS recommended; see `.nvmrc` at repo root, run `nvm use`)
+- npm (bundled with Node.js)
 - Neo4j Aura Free instance
 - Firebase project with Auth enabled
 
@@ -124,6 +124,7 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 ## Deploy
 
 ### Frontend (Vercel)
+- **Node.js Version**: `>= 20` (Node 22 recommended, matching `.nvmrc` and `engines`)
 - **Configuration**: [`client/vercel.json`](file:///client/vercel.json) handles SPA routing, immutable asset caching (`/assets/*`, `/bg/*`, `*.woff2`), and zero-cache `index.html`.
 - **Root Directory**: `client`
 - **Install Command**: `npm ci`
@@ -140,6 +141,7 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
   - `VITE_FIREBASE_APP_ID`: Firebase web application ID
 
 ### Backend (Render)
+- **Node.js Version**: `>= 20` (Node 22 recommended, matching `.nvmrc` and `engines`)
 - **Configuration**: [`server/render.yaml`](file:///server/render.yaml)
 - **Root Directory**: `server`
 - **Build Command**: `npm ci`
