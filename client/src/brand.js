@@ -56,7 +56,7 @@ export const BRAND = {
     ],
   },
   auth: {
-    loginTitle: 'Sign in',
+    loginTitle: 'Log in',
     signupTitle: 'Create account',
     emailLabel: 'Email',
     passwordLabel: 'Password',
@@ -67,7 +67,7 @@ export const BRAND = {
     signingUpButton: 'Creating account...',
     googleButton: 'Continue with Google',
     switchToSignupPrompt: "Don't have an account?",
-    switchToSignupLink: 'Create one',
+    switchToSignupLink: 'Create account',
     switchToLoginPrompt: 'Already have an account?',
     switchToLoginLink: 'Log in',
   },
