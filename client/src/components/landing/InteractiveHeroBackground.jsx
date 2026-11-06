@@ -42,6 +42,9 @@ uniform float u_ripplePhase;      // continuous ripple phase
 uniform float u_debugMask;        // 1.0 to show attenuation mask in red, 0.0 otherwise
 uniform vec2 u_maskCenter;        // real layout bounding center in UV space
 uniform vec2 u_maskHalfSize;      // real layout bounding half size + padding in UV space
+uniform vec2 u_ledeCenter;        // tighter lede center in UV space
+uniform vec2 u_ledeHalfSize;      // tighter lede half size + padding in UV space
+uniform float u_statsTop;         // top of stats row in UV space
 
 void main() {
   vec2 uv = v_uv;
@@ -124,22 +127,32 @@ void main() {
   }
 
   // 9. Dynamic Text Legibility Mask from real DOM layout bounding rect
-  // Elliptical falloff around hero copy block, dims to ~30% brightness at center
+  // Elliptical falloff around hero copy block, strengthened at badge & headline to ~24%
   vec2 maskDiff = (uv - u_maskCenter) / max(vec2(0.001), u_maskHalfSize);
   float maskDist = length(maskDiff);
   float textDim = smoothstep(0.65, 1.55, maskDist);
-  float textMask = mix(0.30, 1.0, textDim);
+  float textMask = mix(0.24, 1.0, textDim);
 
-  // 10. Soft Edge Vignette
+  // 10. Second, tighter attenuation mask centred on lede rect (dims to ~15% with soft edge)
+  vec2 ledeDiff = (uv - u_ledeCenter) / max(vec2(0.001), u_ledeHalfSize);
+  float ledeDist = length(ledeDiff);
+  float ledeDim = smoothstep(0.60, 1.45, ledeDist);
+  float ledeMask = mix(0.15, 1.0, ledeDim);
+
+  // 11. Bottom attenuation band under stats row (positioned from stats rect, dims to ~35%)
+  float statsRamp = smoothstep(0.0, u_statsTop, uv.y);
+  float statsMask = mix(0.35, 1.0, statsRamp);
+
+  // 12. Soft Edge Vignette
   vec2 vigCoord = (v_uv - 0.5) * vec2(screenAspect > 1.0 ? 1.0 : screenAspect, screenAspect > 1.0 ? 1.0 / screenAspect : 1.0);
   float vigDist = length(vigCoord);
   float vignette = smoothstep(0.72, 0.32, vigDist);
 
-  // 11. Output Color with optional Red Debug Mask Overlay
-  vec3 finalColor = videoColor * textMask * vignette;
+  // 13. Output Color with optional Red Debug Mask Overlay
+  vec3 finalColor = videoColor * textMask * ledeMask * statsMask * vignette;
   if (u_debugMask > 0.5) {
-    float maskIntensity = 1.0 - textDim;
-    finalColor = mix(finalColor, vec3(0.95, 0.12, 0.12), maskIntensity * 0.72);
+    float maskIntensity = (1.0 - textDim) * 0.4 + (1.0 - ledeDim) * 0.4 + (1.0 - statsRamp) * 0.3;
+    finalColor = mix(finalColor, vec3(0.95, 0.12, 0.12), clamp(maskIntensity * 0.72, 0.0, 1.0));
   }
   outColor = vec4(finalColor, 1.0);
 }
@@ -299,25 +312,61 @@ export default function InteractiveHeroBackground() {
     // Text legibility mask bounds
     let maskCenter = { x: 0.5, y: 0.38 };
     let maskHalfSize = { x: 0.34, y: 0.22 };
+    let ledeCenter = { x: 0.5, y: 0.28 };
+    let ledeHalfSize = { x: 0.22, y: 0.06 };
+    let statsTop = 0.12;
 
     const updateTextMaskBounds = () => {
       const copyEl = document.querySelector('.hero-copy');
+      const h1El = document.querySelector('.hero-h1');
+      const badgeEl = document.querySelector('.badge');
+      const ledeEl = document.querySelector('.lede');
+      const statsEl = document.querySelector('.stats');
       const vw = window.innerWidth || 1;
       const vh = window.innerHeight || 1;
+
       if (copyEl) {
-        const rect = copyEl.getBoundingClientRect();
-        const centerX = (rect.left + rect.right) * 0.5 / vw;
-        const centerY = 1.0 - ((rect.top + rect.bottom) * 0.5 / vh);
-        const halfW = (rect.width * 0.5 / vw) + 0.08;
-        const halfH = (rect.height * 0.5 / vh) + 0.07;
+        const targetEl = h1El || copyEl;
+        const rect = targetEl.getBoundingClientRect();
+        const badgeRect = badgeEl ? badgeEl.getBoundingClientRect() : rect;
+        const top = Math.min(rect.top, badgeRect.top);
+        const bottom = Math.max(rect.bottom, badgeRect.bottom);
+        const left = Math.min(rect.left, badgeRect.left);
+        const right = Math.max(rect.right, badgeRect.right);
+
+        const centerX = (left + right) * 0.5 / vw;
+        const centerY = 1.0 - ((top + bottom) * 0.5 / vh);
+        const halfW = ((right - left) * 0.5 / vw) + 0.08;
+        const halfH = ((bottom - top) * 0.5 / vh) + 0.06;
         maskCenter = {
           x: Math.max(0.1, Math.min(0.9, centerX)),
           y: Math.max(0.1, Math.min(0.9, centerY)),
         };
         maskHalfSize = {
           x: Math.max(0.18, halfW),
-          y: Math.max(0.14, halfH),
+          y: Math.max(0.12, halfH),
         };
+      }
+
+      if (ledeEl) {
+        const rect = ledeEl.getBoundingClientRect();
+        const centerX = (rect.left + rect.right) * 0.5 / vw;
+        const centerY = 1.0 - ((rect.top + rect.bottom) * 0.5 / vh);
+        const halfW = (rect.width * 0.5 / vw) + 0.045;
+        const halfH = (rect.height * 0.5 / vh) + 0.035;
+        ledeCenter = {
+          x: Math.max(0.1, Math.min(0.9, centerX)),
+          y: Math.max(0.1, Math.min(0.9, centerY)),
+        };
+        ledeHalfSize = {
+          x: Math.max(0.15, halfW),
+          y: Math.max(0.04, halfH),
+        };
+      }
+
+      if (statsEl) {
+        const rect = statsEl.getBoundingClientRect();
+        statsTop = Math.max(0.08, Math.min(0.25, 1.0 - (rect.top / vh) + 0.025));
       }
     };
 
@@ -594,6 +643,9 @@ export default function InteractiveHeroBackground() {
       gl.uniform1f(uLocs.debugMask, debugMask ? 1.0 : 0.0);
       gl.uniform2f(uLocs.maskCenter, maskCenter.x, maskCenter.y);
       gl.uniform2f(uLocs.maskHalfSize, maskHalfSize.x, maskHalfSize.y);
+      gl.uniform2f(uLocs.ledeCenter, ledeCenter.x, ledeCenter.y);
+      gl.uniform2f(uLocs.ledeHalfSize, ledeHalfSize.x, ledeHalfSize.y);
+      gl.uniform1f(uLocs.statsTop, statsTop);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -669,6 +721,9 @@ export default function InteractiveHeroBackground() {
           debugMask: gl.getUniformLocation(program, 'u_debugMask'),
           maskCenter: gl.getUniformLocation(program, 'u_maskCenter'),
           maskHalfSize: gl.getUniformLocation(program, 'u_maskHalfSize'),
+          ledeCenter: gl.getUniformLocation(program, 'u_ledeCenter'),
+          ledeHalfSize: gl.getUniformLocation(program, 'u_ledeHalfSize'),
+          statsTop: gl.getUniformLocation(program, 'u_statsTop'),
         };
 
         texA = setupTexture(gl.TEXTURE0);

@@ -25,7 +25,7 @@ html, body {
   --bg: #000000;
   --text: #ffffff;
   --muted: #9a9a9a;
-  --stat: #d8d8d8;
+  --stat: #e6e6e6;
   --border: rgba(255, 255, 255, 0.16);
   --border-soft: rgba(255, 255, 255, 0.12);
 
@@ -521,12 +521,12 @@ button:active {
 .lede {
   max-width: var(--lede-max);
   margin-top: 18px;
-  color: #bdbdbd;
+  color: #d6d6d6;
   font-size: var(--lede);
   font-weight: 400;
   line-height: 1.55;
   letter-spacing: -0.015em;
-  text-shadow: 0 0 28px rgba(0, 0, 0, 0.65);
+  text-shadow: 0 0 28px rgba(0, 0, 0, 0.65), 0 0 14px rgba(0, 0, 0, 0.8);
 }
 
 /* Hero Actions */
@@ -557,6 +557,8 @@ button:active {
   font-size: var(--stat-size);
   letter-spacing: -0.015em;
   white-space: nowrap;
+  color: #e6e6e6;
+  text-shadow: 0 0 20px rgba(0, 0, 0, 0.65);
 }
 
 .stat-icon {
