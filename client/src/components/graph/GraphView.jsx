@@ -191,6 +191,20 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
   const [insightsPanelOpen, setInsightsPanelOpen] = useState(true);
 
+  // Query Inspector state
+  const [cypherInspectorOpen, setCypherInspectorOpen] = useState(false);
+  const [copiedCypher, setCopiedCypher] = useState(false);
+
+  const handleCopyCypher = useCallback(() => {
+    if (!activeCypher) return;
+    navigator.clipboard.writeText(activeCypher).then(() => {
+      setCopiedCypher(true);
+      setTimeout(() => setCopiedCypher(false), 2000);
+    }).catch(err => {
+      console.error('Copy failed:', err);
+    });
+  }, [activeCypher]);
+
   // Rate limit countdown timer
   useEffect(() => {
     if (rateLimitCountdown <= 0) return;
@@ -655,6 +669,18 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
             </svg>
             Path
           </button>
+          <button
+            className={`graph-btn ${cypherInspectorOpen ? 'graph-btn--active' : ''}`}
+            onClick={() => setCypherInspectorOpen(prev => !prev)}
+            title="Inspect active Cypher query"
+            aria-pressed={cypherInspectorOpen}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '5px' }}>
+              <polyline points="16 18 22 12 16 6"/>
+              <polyline points="8 6 2 12 8 18"/>
+            </svg>
+            Cypher
+          </button>
           <button className="graph-btn" onClick={handleZoomIn} title="Zoom in" aria-label="Zoom in">
             +
           </button>
@@ -959,11 +985,74 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           </div>
         )}
 
-        {/* Cypher Inspector Pill (Phase 3 Foundation) */}
-        {activeCypher && (
-          <div className="graph-cypher-badge" title={activeCypher}>
+        {/* Cypher Inspector Pill */}
+        {activeCypher && !cypherInspectorOpen && (
+          <button
+            className="graph-cypher-badge"
+            onClick={() => setCypherInspectorOpen(true)}
+            title="Click to view full Cypher query"
+            aria-label="Open Cypher query inspector"
+          >
             <span className="graph-cypher-dot" />
             <span>Cypher: {graphData.nodes.length} nodes · {graphData.edges.length} edges</span>
+          </button>
+        )}
+
+        {/* Query Inspector Panel */}
+        {cypherInspectorOpen && (
+          <div className="graph-query-inspector" role="region" aria-label="Cypher Query Inspector">
+            <div className="graph-inspector-header">
+              <div className="graph-inspector-title-group">
+                <span className="graph-inspector-badge">Cypher</span>
+                <h4>Query Inspector</h4>
+              </div>
+              <div className="graph-inspector-actions">
+                <button
+                  className="btn btn-sm btn-outline graph-inspector-copy-btn"
+                  onClick={handleCopyCypher}
+                  title="Copy Cypher to clipboard"
+                >
+                  {copiedCypher ? (
+                    <>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <polyline points="20 6 9 17 4 12"/>
+                      </svg>
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                      </svg>
+                      Copy Cypher
+                    </>
+                  )}
+                </button>
+                <button
+                  className="graph-panel-close"
+                  onClick={() => setCypherInspectorOpen(false)}
+                  title="Close Query Inspector"
+                  aria-label="Close Query Inspector"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <div className="graph-inspector-code-wrapper">
+              <pre className="graph-inspector-code">
+                {activeCypher
+                  .replace(/\s+/g, ' ')
+                  .replace(/\b(MATCH|OPTIONAL MATCH|WITH|WHERE|RETURN|ORDER BY|LIMIT|SKIP|UNWIND)\b/g, '\n$1')
+                  .trim()}
+              </pre>
+            </div>
+
+            <div className="graph-inspector-footer">
+              <span>View Data: {graphData.nodes.length} nodes · {graphData.edges.length} edges</span>
+              <span>Scoped through (:User)-[:OWNS]-&gt;(:Note)</span>
+            </div>
           </div>
         )}
       </div>
