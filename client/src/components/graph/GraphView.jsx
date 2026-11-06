@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import cytoscape from 'cytoscape';
 import fcose from 'cytoscape-fcose';
-import { graphApi, tagsApi, pathApi } from '../../services/api.js';
+import { graphApi, tagsApi, pathApi, insightsApi } from '../../services/api.js';
 import { useGraphContext } from '../../context/GraphContext.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../common/States.jsx';
 import './graph.css';
@@ -16,6 +16,17 @@ try {
 } catch (e) {
   console.warn('fcose registration:', e.message);
 }
+
+export const COMMUNITY_PALETTE = [
+  { bg: '#56B4E9', border: '#78C4F0' }, // Sky Blue
+  { bg: '#E69F00', border: '#F0B330' }, // Amber Orange
+  { bg: '#00E5A3', border: '#33EBB5' }, // Mint Emerald
+  { bg: '#F0E442', border: '#F4EC72' }, // Soft Yellow
+  { bg: '#7B9FFF', border: '#9AB6FF' }, // Accent Indigo Blue
+  { bg: '#FF7043', border: '#FF8A65' }, // Coral Vermilion
+  { bg: '#D18BFA', border: '#DEA7FB' }, // Lavender Purple
+  { bg: '#4DD0E1', border: '#80DEEA' }, // Cyan Teal
+];
 
 const GRAPH_STYLES = [
   {
@@ -37,6 +48,13 @@ const GRAPH_STYLES = [
       'border-color': 'rgba(255, 255, 255, 0.22)',
       'transition-property': 'background-color, border-color, opacity, border-width',
       'transition-duration': '0.15s',
+    },
+  },
+  {
+    selector: 'node[color]',
+    style: {
+      'background-color': 'data(color)',
+      'border-color': 'data(borderColor)',
     },
   },
   {
@@ -159,6 +177,23 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const pathResultRef = useRef(pathResult);
   pathResultRef.current = pathResult;
 
+  // Insights state
+  const [insightsEnabled, setInsightsEnabled] = useState(false);
+  const [insightsData, setInsightsData] = useState({ topNotes: [], communitySizes: {}, computedAt: null });
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [recomputing, setRecomputing] = useState(false);
+  const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
+  const [insightsPanelOpen, setInsightsPanelOpen] = useState(true);
+
+  // Rate limit countdown timer
+  useEffect(() => {
+    if (rateLimitCountdown <= 0) return;
+    const interval = setInterval(() => {
+      setRateLimitCountdown(prev => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [rateLimitCountdown]);
+
   // Fetch tags from GET /tags to populate tag dropdown with counts
   const fetchTags = useCallback(async () => {
     try {
@@ -212,11 +247,70 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     fetchGraph();
   }, [fetchGraph]);
 
-  // Compute node size based on degree
+  // Fetch insights from backend
+  const fetchInsights = useCallback(async () => {
+    setInsightsLoading(true);
+    try {
+      const data = await insightsApi.get();
+      setInsightsData(data || { topNotes: [], communitySizes: {}, computedAt: null });
+    } catch (err) {
+      console.error('Failed to load insights:', err);
+    } finally {
+      setInsightsLoading(false);
+    }
+  }, []);
+
+  const handleToggleInsights = useCallback(async () => {
+    setInsightsEnabled(prev => {
+      const next = !prev;
+      if (next && !insightsData.computedAt) {
+        fetchInsights();
+      }
+      return next;
+    });
+  }, [insightsData.computedAt, fetchInsights]);
+
+  const handleRecompute = useCallback(async () => {
+    if (recomputing || rateLimitCountdown > 0) return;
+    setRecomputing(true);
+    try {
+      const result = await insightsApi.recompute();
+      setInsightsData(result);
+      setRateLimitCountdown(10);
+      await fetchGraph();
+    } catch (err) {
+      console.error('Recompute failed:', err);
+      if (err.status === 429) {
+        const retry = err.details?.retryAfter || err.retryAfter || 10;
+        setRateLimitCountdown(retry);
+      }
+    } finally {
+      setRecomputing(false);
+    }
+  }, [recomputing, rateLimitCountdown, fetchGraph]);
+
+  // Compute node size and color based on degree or insights
   const elements = useMemo(() => {
     const nodes = (graphData.nodes || []).map(n => {
       const degree = n.degree || 0;
-      const size = Math.max(18, Math.min(54, 18 + degree * 4.5));
+      let size = Math.max(18, Math.min(54, 18 + degree * 4.5));
+      let color = n.isStub ? '#1f1f1f' : '#3a3a3a';
+      let borderColor = n.isStub ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.22)';
+
+      if (insightsEnabled) {
+        // Size by PageRank (scaled for clear visual distinction)
+        if (n.pageRank !== null && n.pageRank !== undefined && n.pageRank > 0) {
+          size = Math.max(20, Math.min(65, 20 + Math.sqrt(n.pageRank) * 110));
+        }
+
+        // Color by Louvain community (8-color color-blind safe palette)
+        if (!n.isStub && n.communityId !== null && n.communityId !== undefined) {
+          const col = COMMUNITY_PALETTE[Math.abs(n.communityId) % COMMUNITY_PALETTE.length];
+          color = col.bg;
+          borderColor = col.border;
+        }
+      }
+
       return {
         data: {
           id: n.id,
@@ -225,6 +319,10 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           degree,
           tags: n.tags || [],
           size,
+          color,
+          borderColor,
+          pageRank: n.pageRank,
+          communityId: n.communityId,
         },
       };
     });
@@ -238,7 +336,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     }));
 
     return [...nodes, ...edges];
-  }, [graphData]);
+  }, [graphData, insightsEnabled]);
 
   const handleFindPath = useCallback(async (overrideFrom, overrideTo) => {
     const fromId = overrideFrom !== undefined ? overrideFrom : pathFrom;
@@ -521,6 +619,19 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
         {/* Zoom & View Controls */}
         <div className="graph-toolbar-group graph-view-controls">
           <button
+            className={`graph-btn ${insightsEnabled ? 'graph-btn--active' : ''}`}
+            onClick={handleToggleInsights}
+            title={insightsEnabled ? 'Turn off graph insights' : 'Color by community & size by PageRank'}
+            aria-pressed={insightsEnabled}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '5px' }}>
+              <path d="M18 20V10"/>
+              <path d="M12 20V4"/>
+              <path d="M6 20v-6"/>
+            </svg>
+            Insights
+          </button>
+          <button
             className={`graph-btn ${pathMode ? 'graph-btn--active' : ''}`}
             onClick={() => {
               setPathMode(prev => {
@@ -736,6 +847,99 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
             <button className="btn btn-sm btn-outline" onClick={handleClearPath}>
               Reset Selection
             </button>
+          </div>
+        )}
+
+        {/* Insights Top Notes Panel */}
+        {insightsEnabled && (
+          <div className={`graph-insights-panel ${insightsPanelOpen ? '' : 'collapsed'}`} role="region" aria-label="Knowledge Graph Insights">
+            <div className="graph-insights-header">
+              <div className="graph-insights-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M18 20V10"/>
+                  <path d="M12 20V4"/>
+                  <path d="M6 20v-6"/>
+                </svg>
+                <span>Insights</span>
+              </div>
+              <div className="graph-insights-actions">
+                <button
+                  className="btn btn-sm btn-outline graph-btn-recompute"
+                  onClick={handleRecompute}
+                  disabled={recomputing || rateLimitCountdown > 0}
+                  title={rateLimitCountdown > 0 ? `Rate limited for ${rateLimitCountdown}s` : 'Recompute PageRank & Communities'}
+                >
+                  {recomputing ? 'Recomputing...' : rateLimitCountdown > 0 ? `Wait ${rateLimitCountdown}s` : 'Recompute'}
+                </button>
+                <button
+                  className="graph-panel-close"
+                  onClick={() => setInsightsPanelOpen(prev => !prev)}
+                  title={insightsPanelOpen ? 'Collapse panel' : 'Expand panel'}
+                  aria-label={insightsPanelOpen ? 'Collapse insights panel' : 'Expand insights panel'}
+                >
+                  {insightsPanelOpen ? '−' : '+'}
+                </button>
+              </div>
+            </div>
+
+            {insightsPanelOpen && (
+              <div className="graph-insights-body">
+                {/* Last computed label */}
+                <div className="graph-insights-meta">
+                  <span>Last computed:</span>
+                  <strong>
+                    {insightsData.computedAt
+                      ? new Date(insightsData.computedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                      : 'Not computed'}
+                  </strong>
+                </div>
+
+                {/* Communities legend */}
+                {Object.keys(insightsData.communitySizes || {}).length > 0 && (
+                  <div className="graph-insights-section">
+                    <span className="graph-insights-section-label">Communities ({Object.keys(insightsData.communitySizes).length})</span>
+                    <div className="graph-community-chips">
+                      {Object.entries(insightsData.communitySizes).map(([commId, size]) => {
+                        const idx = parseInt(commId, 10);
+                        const col = COMMUNITY_PALETTE[idx % COMMUNITY_PALETTE.length];
+                        return (
+                          <div key={commId} className="graph-community-chip" style={{ borderColor: col.border }}>
+                            <span className="graph-community-dot" style={{ backgroundColor: col.bg }} />
+                            <span>C{commId}: {size}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Top notes list */}
+                <div className="graph-insights-section">
+                  <span className="graph-insights-section-label">Top Notes (by PageRank)</span>
+                  {insightsLoading ? (
+                    <div className="graph-insights-loading">Loading insights...</div>
+                  ) : (insightsData.topNotes || []).length === 0 ? (
+                    <div className="graph-insights-empty">No notes computed yet. Click Recompute.</div>
+                  ) : (
+                    <ol className="graph-top-notes-list">
+                      {insightsData.topNotes.map((n, idx) => (
+                        <li key={n.id} className="graph-top-note-item">
+                          <button
+                            className="graph-top-note-btn"
+                            onClick={() => handleJumpToNode(n.id)}
+                            title={`Focus on ${n.title}`}
+                          >
+                            <span className="graph-top-note-rank">#{idx + 1}</span>
+                            <span className="graph-top-note-title">{n.title}</span>
+                            <span className="graph-top-note-score">{Number(n.score).toFixed(4)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

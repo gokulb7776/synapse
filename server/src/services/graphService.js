@@ -84,7 +84,7 @@ export async function getGraphData(userId, options = {}) {
           ${includeOrphans ? '' : 'WHERE degree > 0'}
           OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
           WITH n, degree, [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS tags
-          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags
+          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags, n.pageRank AS pageRank, n.communityId AS communityId
           ORDER BY degree DESC, n.title ASC
           LIMIT toInteger($fetchLimit)
         `;
@@ -99,7 +99,7 @@ export async function getGraphData(userId, options = {}) {
           ${includeOrphans ? '' : 'WHERE degree > 0'}
           OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
           WITH n, degree, [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS tags
-          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags
+          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags, n.pageRank AS pageRank, n.communityId AS communityId
           ORDER BY degree DESC, n.title ASC
           LIMIT toInteger($fetchLimit)
         `;
@@ -111,7 +111,7 @@ export async function getGraphData(userId, options = {}) {
           ${includeOrphans ? '' : 'WHERE degree > 0'}
           OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
           WITH n, degree, [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS tags
-          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags
+          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags, n.pageRank AS pageRank, n.communityId AS communityId
           ORDER BY degree DESC, n.title ASC
           LIMIT toInteger($fetchLimit)
         `;
@@ -127,6 +127,8 @@ export async function getGraphData(userId, options = {}) {
         ? r.get('degree').toNumber()
         : Number(r.get('degree') || 0),
       tags: r.get('tags') || [],
+      pageRank: r.get('pageRank') !== null && r.get('pageRank') !== undefined ? Number(r.get('pageRank')) : null,
+      communityId: r.get('communityId') !== null && r.get('communityId') !== undefined ? (typeof r.get('communityId') === 'object' && r.get('communityId')?.toNumber ? r.get('communityId').toNumber() : Number(r.get('communityId'))) : null,
     }));
 
     const truncated = rawNodes.length > maxNodes;
