@@ -4,6 +4,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  connectAuthEmulator,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
@@ -23,6 +24,12 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+
+// Connect to Firebase Auth Emulator when enabled for local testing (never in production)
+if (!import.meta.env.PROD && import.meta.env.VITE_USE_AUTH_EMULATOR === 'true') {
+  const emulatorHost = import.meta.env.VITE_AUTH_EMULATOR_HOST || 'http://localhost:9099';
+  connectAuthEmulator(auth, emulatorHost, { disableWarnings: true });
+}
 
 const googleProvider = new GoogleAuthProvider();
 
