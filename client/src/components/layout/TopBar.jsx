@@ -1,3 +1,4 @@
+import SearchBar from '../search/SearchBar.jsx';
 import './layout.css';
 
 /**
@@ -18,6 +19,10 @@ export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen })
             <line x1="3" y1="18" x2="21" y2="18"/>
           </svg>
         </button>
+      </div>
+
+      <div className="topbar-center">
+        <SearchBar />
       </div>
 
       <div className="topbar-right">

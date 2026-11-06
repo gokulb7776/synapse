@@ -98,6 +98,12 @@
   gap: 12px;
 }
 
+.topbar-center {
+  flex: 1;
+  max-width: 440px;
+  margin: 0 16px;
+}
+
 .topbar-toggle {
   display: flex;
   align-items: center;

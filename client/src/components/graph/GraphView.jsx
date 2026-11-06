@@ -149,6 +149,12 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [tagFilter, setTagFilter] = useState('');
   const [centerNoteId, setCenterNoteId] = useState(initialCenter);
   const [depth, setDepth] = useState(2);
+
+  useEffect(() => {
+    if (initialCenter) {
+      setCenterNoteId(initialCenter);
+    }
+  }, [initialCenter]);
   const [showOrphans, setShowOrphans] = useState(true);
   const [nodeCap, setNodeCap] = useState(300);
 
