@@ -87,7 +87,6 @@ export default function DashboardPage() {
 
   return (
     <div className={`dashboard ${noteId ? 'dashboard--note-selected' : 'dashboard--no-note'}`}>
-      <ApiWakingUpBanner />
       <div className="notes-list">
         <div className="notes-list-header">
           <h2>Notes</h2>

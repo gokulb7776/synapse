@@ -29,10 +29,13 @@ export function AuthProvider({ children }) {
       };
     }
     if (isDevBypass) {
+      const isDemo = import.meta.env.VITE_DEV_BYPASS_UID === 'demo-user-synapse' || (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true');
       return {
         uid: import.meta.env.VITE_DEV_BYPASS_UID || 'dev-user-bypass',
         email: import.meta.env.VITE_DEV_BYPASS_EMAIL || 'dev@synapse.local',
-        displayName: 'Dev User',
+        displayName: isDemo ? 'Demo User' : 'Dev User',
+        isDemo,
+        getIdToken: async () => 'dev-demo-token',
       };
     }
     return null;
