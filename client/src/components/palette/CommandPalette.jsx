@@ -21,14 +21,20 @@ export default function CommandPalette({ isOpen, onClose }) {
 
   const isOnGraph = location.pathname.startsWith('/app/graph');
 
-  // Focus input when opened
+  const prevFocusRef = useRef(null);
+
+  // Focus input when opened, restore focus to previous element when closed
   useEffect(() => {
     if (isOpen) {
+      prevFocusRef.current = document.activeElement;
       setQuery('');
       setSearchResults([]);
       setFeedback(null);
       setSelectedIndex(0);
       setTimeout(() => inputRef.current?.focus(), 50);
+    } else if (prevFocusRef.current && typeof prevFocusRef.current.focus === 'function') {
+      prevFocusRef.current.focus();
+      prevFocusRef.current = null;
     }
   }, [isOpen]);
 
