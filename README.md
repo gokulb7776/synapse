@@ -121,6 +121,12 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 - Depth-limited expansion from a center node
 - A `truncated` flag with "load more" support on the frontend
 
+### Graph Analytics & Insights (PageRank & Louvain)
+- Analytics (PageRank centrality and Louvain community detection) compute in a background `worker_thread` so the Express event loop remains responsive.
+- **Auto-recompute debounce**: Triggered on note mutations with a 5-second debounce window.
+- **Manual recompute rate limit**: `POST /insights/recompute` enforces a 10-second per-user cooldown.
+- **In-memory state**: Note that both the recompute debounce timers and the rate limit records are kept in memory and are lost on server restart.
+
 ## Deploy
 
 ### Frontend (Vercel)
