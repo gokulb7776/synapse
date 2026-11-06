@@ -21,8 +21,8 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     if (isDevBypass) {
       return {
-        uid: 'dev-user-bypass',
-        email: 'dev@synapse.local',
+        uid: import.meta.env.VITE_DEV_BYPASS_UID || 'dev-user-bypass',
+        email: import.meta.env.VITE_DEV_BYPASS_EMAIL || 'dev@synapse.local',
         displayName: 'Dev User',
       };
     }

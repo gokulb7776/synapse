@@ -27,7 +27,9 @@ export async function requireAuth(req, res, next) {
     // AND DEV_AUTH_BYPASS is strictly 'true'. In production, this block is completely skipped.
     if (process.env.NODE_ENV === 'development' && process.env.DEV_AUTH_BYPASS === 'true') {
       if (token === 'dev-bypass-token') {
-        req.user = { id: 'dev-user-bypass', email: 'dev@synapse.local' };
+        const id = process.env.DEV_BYPASS_UID || 'dev-user-bypass';
+        const email = process.env.DEV_BYPASS_EMAIL || 'dev@synapse.local';
+        req.user = { id, email };
         return next();
       }
     }

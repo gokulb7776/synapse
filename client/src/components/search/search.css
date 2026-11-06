@@ -195,3 +195,15 @@
   color: var(--accent);
   border-color: var(--accent);
 }
+
+/* Mobile responsive dropdown */
+@media (max-width: 768px) {
+  .search-dropdown {
+    position: fixed;
+    top: calc(var(--topbar-h, 52px) + 4px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: calc(100vw - 16px);
+  }
+}
