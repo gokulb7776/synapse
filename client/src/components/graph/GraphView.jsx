@@ -5,6 +5,7 @@ import cytoscape from 'cytoscape';
 import fcose from 'cytoscape-fcose';
 import { graphApi, tagsApi, pathApi, insightsApi } from '../../services/api.js';
 import { useGraphContext } from '../../context/GraphContext.jsx';
+import NoteCombobox from './NoteCombobox.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../common/States.jsx';
 import './graph.css';
 
@@ -471,6 +472,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     });
 
     cyRef.current = cy;
+    containerRef.current._cy = cy;
 
     // Run layout
     const layoutConfig = {
@@ -720,25 +722,17 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       {pathMode && (
         <div className="graph-path-bar" role="region" aria-label="Path finder controls">
           <div className="graph-path-inputs">
-            <div className="graph-path-picker">
-              <label htmlFor="path-from-select" className="graph-control-label">From:</label>
-              <select
-                id="path-from-select"
-                className="graph-select"
-                value={pathFrom}
-                onChange={(e) => {
-                  setPathFrom(e.target.value);
-                  if (pathTo) handleFindPath(e.target.value, pathTo);
-                }}
-              >
-                <option value="">Select source note (or click graph)...</option>
-                {graphData.nodes.map(n => (
-                  <option key={n.id} value={n.id}>
-                    {n.title}{n.isStub ? ' (stub)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <NoteCombobox
+              id="path-from-select"
+              label="From:"
+              value={pathFrom}
+              onChange={(val) => {
+                setPathFrom(val);
+                if (val && pathTo) handleFindPath(val, pathTo);
+              }}
+              notes={graphData.nodes}
+              placeholder="Search source note..."
+            />
 
             <button
               className="graph-btn graph-btn-swap"
@@ -756,25 +750,17 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
               ⇄
             </button>
 
-            <div className="graph-path-picker">
-              <label htmlFor="path-to-select" className="graph-control-label">To:</label>
-              <select
-                id="path-to-select"
-                className="graph-select"
-                value={pathTo}
-                onChange={(e) => {
-                  setPathTo(e.target.value);
-                  if (pathFrom) handleFindPath(pathFrom, e.target.value);
-                }}
-              >
-                <option value="">Select target note (or click graph)...</option>
-                {graphData.nodes.map(n => (
-                  <option key={n.id} value={n.id}>
-                    {n.title}{n.isStub ? ' (stub)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <NoteCombobox
+              id="path-to-select"
+              label="To:"
+              value={pathTo}
+              onChange={(val) => {
+                setPathTo(val);
+                if (pathFrom && val) handleFindPath(pathFrom, val);
+              }}
+              notes={graphData.nodes}
+              placeholder="Search target note..."
+            />
 
             <button
               className="btn btn-sm btn-solid"
