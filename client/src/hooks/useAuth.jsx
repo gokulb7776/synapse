@@ -22,7 +22,7 @@ export function AuthProvider({ children }) {
     if (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true') {
       return {
         uid: 'demo-user-synapse',
-        email: 'demo@synapse.wiki',
+        email: 'demo@synapse.local',
         displayName: 'Demo User',
         isDemo: true,
         getIdToken: async () => 'dev-demo-token',
@@ -104,7 +104,7 @@ export function AuthProvider({ children }) {
       if (isDevBypass || data.token === 'dev-demo-token') {
         const demoUser = {
           uid: data.uid || 'demo-user-synapse',
-          email: data.email || 'demo@synapse.wiki',
+          email: data.email || 'demo@synapse.local',
           displayName: 'Demo User',
           isDemo: true,
           getIdToken: async () => 'dev-demo-token',

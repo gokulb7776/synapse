@@ -9,7 +9,7 @@ export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen })
   const isDemo = Boolean(
     user?.isDemo ||
     user?.uid === 'demo-user-synapse' ||
-    user?.email === 'demo@synapse.wiki' ||
+    user?.email === 'demo@synapse.local' ||
     (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true')
   );
 
@@ -43,7 +43,7 @@ export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen })
           </div>
         )}
         <div className="topbar-user">
-          <span className="topbar-email">{user?.email || (isDemo ? 'demo@synapse.wiki' : '')}</span>
+          <span className="topbar-email">{user?.email || (isDemo ? 'demo@synapse.local' : '')}</span>
           <button className="topbar-logout" onClick={onLogout}>
             Sign out
           </button>

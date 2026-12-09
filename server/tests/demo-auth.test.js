@@ -7,7 +7,7 @@ vi.mock('../src/config/firebase.js', () => ({
   auth: {
     verifyIdToken: vi.fn(async (token) => {
       if (token === 'demo-token' || token === 'dev-demo-token') {
-        return { uid: DEMO_UID, email: 'demo@synapse.wiki' };
+        return { uid: DEMO_UID, email: 'demo@synapse.local' };
       }
       if (token && token.startsWith('token-for-')) {
         const uid = token.replace('token-for-', '');
