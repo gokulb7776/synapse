@@ -22,6 +22,10 @@ import exportRouter from './routes/export.js';
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// Render terminates TLS behind a single reverse proxy hop; trust 1 proxy so req.ip
+// and express-rate-limit key on the real client IP from X-Forwarded-For.
+app.set('trust proxy', 1);
+
 // ─── Middleware ───────────────────────────────────────────────────
 
 app.use(helmet({
