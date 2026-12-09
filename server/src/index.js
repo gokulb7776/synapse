@@ -2,6 +2,7 @@
  * Express server entry point.
  */
 import 'dotenv/config';
+import { validateEnvOrExit } from './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -76,6 +77,7 @@ app.use((err, _req, res, _next) => {
 // ─── Start ───────────────────────────────────────────────────────
 
 async function start() {
+  validateEnvOrExit(process.env);
   console.log(`[server] Starting in ${process.env.NODE_ENV || 'development'} mode...`);
 
   const connected = await verifyConnection();
