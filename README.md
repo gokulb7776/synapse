@@ -166,6 +166,11 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
   - `FIREBASE_CLIENT_EMAIL`: Service account client email
   - `FIREBASE_PRIVATE_KEY`: Service account private key string (with escaped newlines)
 
+### Keep-Alive (GitHub Actions)
+- **Workflow**: [`.github/workflows/keepalive.yml`](.github/workflows/keepalive.yml) runs on a daily schedule (plus manual `workflow_dispatch`) against `${{ vars.API_URL }}/health/db` (using a GitHub repository variable `API_URL`, not a secret).
+- **Why**: This wakes the Render free-tier web service and executes a trivial `RETURN 1` query against Neo4j Aura Free so Aura does not auto-pause due to inactivity.
+- **Note**: GitHub may automatically disable scheduled workflows on public or private repositories that have no commit/push activity for 60 days — re-enable the workflow in the Actions tab if needed.
+
 ---
 
 *Built with ❤️ as a Knowledge Graph Explorer*

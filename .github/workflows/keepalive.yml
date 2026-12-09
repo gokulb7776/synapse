@@ -1,0 +1,22 @@
+name: Keep-Alive
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Ping API & Neo4j Aura
+    runs-on: ubuntu-latest
+    if: ${{ vars.API_URL != '' }}
+    steps:
+      - name: Wake Render & run /health/db query
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          API_URL="${API_URL%/}"
+          curl --fail --max-time 120 --retry 3 --retry-delay 20 "$API_URL/health/db"
