@@ -5,9 +5,9 @@
  * and emits waking-up banner events.
  */
 import { getIdToken } from './firebase.js';
+import { API_URL } from '../config/apiBase.js';
 
-export const API_URL =
-  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3001' : '');
+export { API_URL };
 
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 2000;

@@ -3,6 +3,7 @@
  * Provides authentication state and methods throughout the app.
  */
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { API_URL } from '../config/apiBase.js';
 import {
   auth,
   loginWithEmail,
@@ -93,7 +94,7 @@ export function AuthProvider({ children }) {
   const loginWithDemo = useCallback(async () => {
     setError(null);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/auth/demo`, {
+      const res = await fetch(`${API_URL}/auth/demo`, {
         method: 'POST',
       });
       if (!res.ok) {

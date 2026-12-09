@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../brand.js';
+import { API_URL } from '../config/apiBase.js';
 import { LogoMark } from '../components/brand/Logo.jsx';
 import './landing.css';
 
@@ -117,7 +118,7 @@ export default function LandingPage() {
   const handleExploreDemo = async () => {
     try {
       setDemoLoading(true);
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/auth/demo`, {
+      const res = await fetch(`${API_URL}/auth/demo`, {
         method: 'POST',
       });
       if (!res.ok) {
