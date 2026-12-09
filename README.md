@@ -74,7 +74,7 @@ cd client && npm run dev
 
 ### Environment Variables
 
-See `server/.env.example` and `client/.env.example` for the full list.
+See [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) for the complete reference table (including required production variables and demo account configuration), and [`server/.env.example`](server/.env.example) / [`client/.env.example`](client/.env.example) for local templates.
 
 ### Authentication
 
@@ -107,10 +107,12 @@ See `server/.env.example` and `client/.env.example` for the full list.
 ## Project Structure
 
 ```
-knowledge-graph-explorer/
-├── client/          # React frontend
-├── server/          # Express backend
-├── docs/            # Case study, benchmarks
+synapse/
+├── .github/workflows/  # CI (unit + Neo4j integration + build) and Aura/Render keep-alive
+├── client/             # React + Vite frontend
+├── server/             # Express + Neo4j backend
+├── docs/               # Environment variables documentation
+├── render.yaml         # Render Blueprint for backend web service
 ├── README.md
 ├── TODO.md
 └── DECISIONS.md
@@ -131,46 +133,52 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 
 ## Deploy
 
-### Frontend (Vercel)
-- **Node.js Version**: `>= 20` (Node 22 recommended, matching `.nvmrc` and `engines`)
-- **Configuration**: [`client/vercel.json`](file:///client/vercel.json) handles SPA routing, immutable asset caching (`/assets/*`, `/bg/*`, `*.woff2`), and zero-cache `index.html`.
-- **Root Directory**: `client`
-- **Install Command**: `npm ci`
-- **Build Command**: `npm run build`
-- **Output Directory**: `dist`
-- **Environment Variables**:
-  - `VITE_SITE_URL`: (Optional) Base URL of the deployed frontend (e.g. `https://your-domain.com`). When unset, canonical and `og:url` tags are cleanly omitted.
-  - `VITE_API_URL`: Production backend URL (e.g. `https://synapse-api.onrender.com`)
-  - `VITE_FIREBASE_API_KEY`: Firebase Web API key
-  - `VITE_FIREBASE_AUTH_DOMAIN`: `<project-id>.firebaseapp.com`
-  - `VITE_FIREBASE_PROJECT_ID`: Firebase project ID
-  - `VITE_FIREBASE_STORAGE_BUCKET`: `<project-id>.appspot.com`
-  - `VITE_FIREBASE_MESSAGING_SENDER_ID`: Firebase sender ID
-  - `VITE_FIREBASE_APP_ID`: Firebase web application ID
+For the complete table of every server and client variable (plus which variables are refused in production), see [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
 
-### Backend (Render)
-- **Node.js Version**: `>= 20` (Node 22 recommended, matching `.nvmrc` and `engines`)
-- **Configuration**: [`server/render.yaml`](file:///server/render.yaml)
-- **Root Directory**: `server`
-- **Build Command**: `npm ci`
-- **Start Command**: `node src/index.js`
-- **Health Check Path**: `/health`
-- **Environment Variables**:
-  - `PORT`: `3001`
-  - `NODE_ENV`: `production`
-  - `CORS_ORIGIN`: Allowed frontend origin (e.g. `http://localhost:5173` in development or your production frontend domain)
-  - `NEO4J_URI`: Neo4j Aura connection URI (`neo4j+s://...`)
-  - `NEO4J_USERNAME`: Database username
-  - `NEO4J_PASSWORD`: Database password
-  - `FIREBASE_PROJECT_ID`: Firebase project ID
-  - `FIREBASE_CLIENT_EMAIL`: Service account client email
-  - `FIREBASE_PRIVATE_KEY`: Service account private key string (with escaped newlines)
+### 1. Database (Neo4j Aura Free)
+1. Create a **Neo4j AuraDB Free** instance and save `NEO4J_URI` (`neo4j+s://...`), `NEO4J_USERNAME`, and `NEO4J_PASSWORD`.
+2. Initialize constraints and full-text indexes against your Aura instance:
+   ```bash
+   cd server
+   NEO4J_URI="neo4j+s://..." NEO4J_USERNAME="neo4j" NEO4J_PASSWORD="..." npm run db:init
+   ```
+3. *(Optional)* Seed the read-only demo account (`demo-user-synapse`):
+   ```bash
+   NEO4J_URI="neo4j+s://..." NEO4J_USERNAME="neo4j" NEO4J_PASSWORD="..." npm run seed:demo -- --uid demo-user-synapse
+   ```
 
-### Keep-Alive (GitHub Actions)
-- **Workflow**: [`.github/workflows/keepalive.yml`](.github/workflows/keepalive.yml) runs on a daily schedule (plus manual `workflow_dispatch`) against `${{ vars.API_URL }}/health/db` (using a GitHub repository variable `API_URL`, not a secret).
-- **Why**: This wakes the Render free-tier web service and executes a trivial `RETURN 1` query against Neo4j Aura Free so Aura does not auto-pause due to inactivity.
-- **Note**: GitHub may automatically disable scheduled workflows on public or private repositories that have no commit/push activity for 60 days — re-enable the workflow in the Actions tab if needed.
+### 2. Authentication (Firebase Auth)
+1. Enable **Email/Password** and **Google** providers in Firebase Authentication.
+2. Generate a Firebase Admin SDK service account private key JSON (for `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`).
+3. Ensure the Firebase project public name and Google OAuth consent screen app name are set to **`Synapse`**.
+
+### 3. Backend (Render Free Web Service)
+1. Deploy using the root Blueprint [`render.yaml`](render.yaml) (or create a Web Service manually):
+   - **Root Directory**: `server`
+   - **Runtime**: Node `22` (`NODE_VERSION=22`, `engines.node >= 20`)
+   - **Build Command**: `npm ci`
+   - **Start Command**: `node src/index.js`
+   - **Health Check Path**: `/health`
+2. Set the required environment variables in the Render dashboard (`NODE_ENV=production`, `CORS_ORIGIN`, `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`). Never set `DEV_AUTH_BYPASS` or `FIREBASE_AUTH_EMULATOR_HOST` in production—the server refuses to start if any dev-only variable is set.
+
+### 4. Frontend (Vercel)
+1. Import the repository in Vercel with **Root Directory** set to `client`:
+   - **Node.js Version**: `22.x` (`>= 20`)
+   - **Install Command**: `npm ci`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+   - **Configuration**: [`client/vercel.json`](client/vercel.json) configures SPA rewrites, immutable asset caching (`/assets/*`, `/bg/*`, `*.woff2`), zero-cache `index.html`, and security headers.
+2. Set production environment variables in Vercel (`VITE_API_URL` pointing to your Render HTTPS URL, Firebase Web SDK `VITE_FIREBASE_*` keys, and optionally `VITE_SITE_URL` / `VITE_GITHUB_URL`).
+3. After Vercel assigns your production domain:
+   - Set `CORS_ORIGIN` on Render to your Vercel origin (e.g. `https://your-app.vercel.app`, comma-separated if multiple, no trailing slashes).
+   - Add your Vercel domain under **Firebase Console -> Authentication -> Settings -> Authorized domains**.
+
+### 5. Keep-Alive (GitHub Actions)
+- **Workflow**: [`.github/workflows/keepalive.yml`](.github/workflows/keepalive.yml) runs daily (and on manual `workflow_dispatch`) to execute `curl --fail --max-time 120 --retry 3 --retry-delay 20 "$API_URL/health/db"`.
+- **Setup**: Add a GitHub Actions **Repository Variable** (not a secret) named `API_URL` in **Settings -> Secrets and variables -> Actions -> Variables** set to your Render backend base URL (e.g. `https://synapse-api.onrender.com`).
+- **Why**: This wakes the Render free-tier web service and executes a lightweight `RETURN 1` query against Neo4j Aura Free so Aura does not auto-pause due to inactivity.
+- **Note**: GitHub may automatically disable scheduled workflows on repositories with no activity for 60 days—re-enable it in the **Actions** tab if paused.
 
 ---
 
-*Built with ❤️ as a Knowledge Graph Explorer*
+*Built as a Knowledge Graph Explorer*
