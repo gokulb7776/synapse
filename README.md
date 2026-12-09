@@ -1,5 +1,7 @@
 # Synapse — Networked Note-Taking
 
+[![CI](https://github.com/gokulb7776/synapse/actions/workflows/ci.yml/badge.svg)](https://github.com/gokulb7776/synapse/actions/workflows/ci.yml)
+
 Synapse is a networked note-taking application where notes link to each other with `[[wiki links]]` and `#tags`, and your entire knowledge base is explorable as an interactive graph.
 
 ## Architecture
