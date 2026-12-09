@@ -15,7 +15,7 @@ router.use(requireAuth);
  * GET /graph — Fetch knowledge graph nodes & edges.
  * Query params: tag, depth, center, orphans, limit
  */
-router.get('/', async (req, res) => {
+router.get('/', async (req, res, next) => {
   try {
     const { tag, depth, center, orphans, limit } = req.query;
     const result = await graphService.getGraphData(req.user.id, {
@@ -32,8 +32,7 @@ router.get('/', async (req, res) => {
 
     res.json(result);
   } catch (err) {
-    console.error('[graph] Query error:', err);
-    res.status(500).json({ error: 'Failed to fetch graph data' });
+    next(err);
   }
 });
 

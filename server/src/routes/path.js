@@ -15,7 +15,7 @@ router.use(requireAuth);
  * GET /path?from=&to=
  * Shortest path over LINKS_TO treated as undirected, max 10 hops.
  */
-router.get('/', validate(pathQuerySchema, 'query'), async (req, res) => {
+router.get('/', validate(pathQuerySchema, 'query'), async (req, res, next) => {
   try {
     const { from, to } = req.validated;
     const result = await pathService.findShortestPath(req.user.id, from, to);
@@ -26,8 +26,7 @@ router.get('/', validate(pathQuerySchema, 'query'), async (req, res) => {
 
     res.json(result);
   } catch (err) {
-    console.error('[path] Query error:', err);
-    res.status(500).json({ error: 'Failed to find path' });
+    next(err);
   }
 });
 

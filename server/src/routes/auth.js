@@ -61,8 +61,7 @@ router.post('/demo', demoRateLimiter, async (req, res, next) => {
       isDemo: true,
     });
   } catch (err) {
-    console.error('[auth/demo] Failed to mint demo token:', err);
-    return res.status(500).json({ error: 'Failed to mint demo token' });
+    return next(err);
   }
 });
 

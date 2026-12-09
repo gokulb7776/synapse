@@ -14,13 +14,12 @@ router.use(requireAuth);
 /**
  * GET /tags — List tags with note counts for current user.
  */
-router.get('/', async (req, res) => {
+router.get('/', async (req, res, next) => {
   try {
     const tags = await listTags(req.user.id);
     res.json(tags);
   } catch (err) {
-    console.error('[tags] List error:', err);
-    res.status(500).json({ error: 'Failed to fetch tags' });
+    next(err);
   }
 });
 

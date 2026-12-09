@@ -15,7 +15,7 @@ router.use(requireAuth);
  * GET /search?q=&limit=
  * Full-text search over title and body using existing Lucene index.
  */
-router.get('/', validate(searchQuerySchema, 'query'), async (req, res) => {
+router.get('/', validate(searchQuerySchema, 'query'), async (req, res, next) => {
   try {
     const { q, limit } = req.validated;
     const results = await searchService.searchNotes(req.user.id, q, limit);
@@ -26,8 +26,7 @@ router.get('/', validate(searchQuerySchema, 'query'), async (req, res) => {
 
     res.json(results);
   } catch (err) {
-    console.error('[search] Query error:', err);
-    res.status(500).json({ error: 'Search failed' });
+    next(err);
   }
 });
 

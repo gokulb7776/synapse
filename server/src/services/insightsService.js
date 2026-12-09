@@ -17,6 +17,7 @@ const workerPath = path.resolve(__dirname, '../workers/insightsWorker.js');
 
 const lastManualRecompute = new Map();
 const debounceTimers = new Map();
+const activeWorkers = new Set();
 
 /**
  * Run PageRank and Louvain in a worker_thread to avoid blocking the main event loop.
@@ -28,7 +29,11 @@ export function runInsightsInWorker(nodeIds, edges, seed = 42) {
       const worker = new Worker(workerPath, {
         workerData: { nodeIds, edges, seed },
       });
+      activeWorkers.add(worker);
+      const cleanup = () => activeWorkers.delete(worker);
+
       worker.on('message', (result) => {
+        cleanup();
         if (result && result.error) {
           reject(new Error(result.error));
         } else {
@@ -36,6 +41,7 @@ export function runInsightsInWorker(nodeIds, edges, seed = 42) {
         }
       });
       worker.on('error', () => {
+        cleanup();
         try {
           resolve(computeGraphAlgorithms(nodeIds, edges, seed));
         } catch (fallbackErr) {
@@ -43,6 +49,7 @@ export function runInsightsInWorker(nodeIds, edges, seed = 42) {
         }
       });
       worker.on('exit', (code) => {
+        cleanup();
         if (code !== 0) {
           try {
             resolve(computeGraphAlgorithms(nodeIds, edges, seed));
@@ -55,6 +62,23 @@ export function runInsightsInWorker(nodeIds, edges, seed = 42) {
       resolve(computeGraphAlgorithms(nodeIds, edges, seed));
     }
   });
+}
+
+/**
+ * Cancel all pending debounce timers and terminate active worker threads (for graceful shutdown).
+ */
+export async function terminateActiveWorkers() {
+  for (const timer of debounceTimers.values()) {
+    clearTimeout(timer);
+  }
+  debounceTimers.clear();
+
+  const terminations = [];
+  for (const worker of activeWorkers) {
+    terminations.push(worker.terminate().catch(() => {}));
+  }
+  activeWorkers.clear();
+  await Promise.all(terminations);
 }
 
 /**

@@ -1,13 +1,40 @@
 /**
  * API service — handles all HTTP requests to the backend.
  * Attaches Firebase ID token to every request.
- * Includes retry/backoff for cold starts.
+ * Includes timeout detection, retry/backoff for 503/timeouts/cold starts,
+ * and emits waking-up banner events.
  */
 import { getIdToken } from './firebase.js';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+export const API_URL =
+  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3001' : '');
+
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 2000;
+const REQUEST_TIMEOUT_MS = 15000;
+const SLOW_WARNING_MS = 3500;
+
+function emitWaking(retryIn = 10) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('api:slow-or-waking', { detail: { retryIn } }));
+  }
+}
+
+function emitActive() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('api:active'));
+  }
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 async function request(path, options = {}) {
   const token = await getIdToken();
@@ -26,20 +53,26 @@ async function request(path, options = {}) {
 
   let lastError;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const slowTimer = setTimeout(() => emitWaking(10), SLOW_WARNING_MS);
+
     try {
-      const res = await fetch(`${API_URL}${path}`, config);
+      const res = await fetchWithTimeout(`${API_URL}${path}`, config);
+      clearTimeout(slowTimer);
 
       if (res.status === 503) {
-        // Server/DB waking up — retry
-        lastError = new Error('Service unavailable — server is waking up');
+        const delaySec = Math.round((RETRY_DELAY * (attempt + 1)) / 1000);
+        emitWaking(delaySec);
+        lastError = new Error('Service unavailable — server or database is waking up');
         lastError.status = 503;
         lastError.isRetryable = true;
         if (attempt < MAX_RETRIES) {
-          await new Promise(r => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
           continue;
         }
         throw lastError;
       }
+
+      emitActive();
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -52,12 +85,17 @@ async function request(path, options = {}) {
       if (res.status === 204) return null;
       return res.json();
     } catch (err) {
-      if (err.isRetryable && attempt < MAX_RETRIES) continue;
-      if (err.name === 'TypeError' && attempt < MAX_RETRIES) {
-        // Network error — could be cold start
+      clearTimeout(slowTimer);
+      const isTimeoutOrNetwork = err.name === 'AbortError' || err.name === 'TypeError';
+      if (isTimeoutOrNetwork) {
+        err.isRetryable = true;
+        const delaySec = Math.round((RETRY_DELAY * (attempt + 1)) / 1000);
+        emitWaking(delaySec);
         lastError = err;
-        await new Promise(r => setTimeout(r, RETRY_DELAY * (attempt + 1)));
-        continue;
+        if (attempt < MAX_RETRIES) {
+          await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+          continue;
+        }
       }
       throw err;
     }
@@ -154,10 +192,15 @@ export const insightsApi = {
 export const healthApi = {
   async check() {
     try {
-      const res = await fetch(`${API_URL}/health`);
-      return res.json();
+      const res = await fetchWithTimeout(`${API_URL}/health/db`, {}, 8000);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.status === 'ok') {
+        emitActive();
+        return data;
+      }
+      return { status: data.status || 'degraded', db: false };
     } catch {
-      return { status: 'unreachable' };
+      return { status: 'unreachable', db: false };
     }
   },
 };
@@ -172,6 +215,7 @@ export const importApi = {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_URL}/import`);
+      xhr.timeout = 60000;
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
 
       if (xhr.upload && onProgress) {
@@ -189,8 +233,10 @@ export const importApi = {
           json = JSON.parse(xhr.responseText);
         } catch {}
         if (xhr.status >= 200 && xhr.status < 300) {
+          emitActive();
           resolve(json);
         } else {
+          if (xhr.status === 503) emitWaking(10);
           const err = new Error(json.error || `Import failed with status ${xhr.status}`);
           err.status = xhr.status;
           err.code = json.code;
@@ -199,7 +245,13 @@ export const importApi = {
         }
       };
 
+      xhr.ontimeout = () => {
+        emitWaking(10);
+        reject(new Error('Import request timed out while waiting for server'));
+      };
+
       xhr.onerror = () => {
+        emitWaking(10);
         reject(new Error('Network error during import upload'));
       };
 
@@ -215,17 +267,36 @@ export const exportApi = {
     const token = await getIdToken();
     if (!token) throw new Error('Not authenticated');
 
-    const res = await fetch(`${API_URL}/export`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    let res;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        res = await fetchWithTimeout(`${API_URL}/export`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 503) {
+          emitWaking(Math.round((RETRY_DELAY * (attempt + 1)) / 1000));
+          if (attempt < MAX_RETRIES) {
+            await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+            continue;
+          }
+        }
+        break;
+      } catch (err) {
+        if ((err.name === 'AbortError' || err.name === 'TypeError') && attempt < MAX_RETRIES) {
+          emitWaking(Math.round((RETRY_DELAY * (attempt + 1)) / 1000));
+          await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
+    }
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || `Export failed: ${res.status}`);
     }
 
+    emitActive();
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');

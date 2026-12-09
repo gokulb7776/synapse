@@ -14,13 +14,12 @@ router.use(requireAuth);
 /**
  * GET /insights — Retrieve top notes by PageRank, community sizes, and computedAt timestamp.
  */
-router.get('/', async (req, res) => {
+router.get('/', async (req, res, next) => {
   try {
     const result = await insightsService.getInsights(req.user.id);
     res.json(result);
   } catch (err) {
-    console.error('[insights] Fetch error:', err);
-    res.status(500).json({ error: 'Failed to fetch insights' });
+    next(err);
   }
 });
 
@@ -28,7 +27,7 @@ router.get('/', async (req, res) => {
  * POST /insights/recompute — Trigger on-demand recompute.
  * Rate limited to 1 call per user per 10 seconds (429 otherwise).
  */
-router.post('/recompute', preventDemoWrite, async (req, res) => {
+router.post('/recompute', preventDemoWrite, async (req, res, next) => {
   try {
     const { allowed, retryAfter } = insightsService.checkRecomputeRateLimit(req.user.id);
     if (!allowed) {
@@ -41,8 +40,7 @@ router.post('/recompute', preventDemoWrite, async (req, res) => {
     const result = await insightsService.computeInsights(req.user.id);
     res.json(result);
   } catch (err) {
-    console.error('[insights] Recompute error:', err);
-    res.status(500).json({ error: 'Failed to recompute insights' });
+    next(err);
   }
 });
 

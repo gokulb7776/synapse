@@ -64,7 +64,6 @@ export async function requireAuth(req, res, next) {
     req.user = { id: uid, email: email || '' };
     next();
   } catch (err) {
-    console.error('[auth] Middleware error:', err);
-    res.status(500).json({ error: 'Authentication error' });
+    next(err);
   }
 }

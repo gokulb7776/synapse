@@ -16,7 +16,7 @@ router.use(requireAuth);
 /**
  * POST /notes — Create a new note.
  */
-router.post('/', preventDemoWrite, validate(createNoteSchema, 'body'), async (req, res) => {
+router.post('/', preventDemoWrite, validate(createNoteSchema, 'body'), async (req, res, next) => {
   try {
     const result = await noteService.createNote(req.user.id, req.validated);
     if (result.error) {
@@ -24,15 +24,14 @@ router.post('/', preventDemoWrite, validate(createNoteSchema, 'body'), async (re
     }
     res.status(201).json(result.note);
   } catch (err) {
-    console.error('[notes] Create error:', err);
-    res.status(500).json({ error: 'Failed to create note' });
+    next(err);
   }
 });
 
 /**
  * GET /notes — List all notes for the current user.
  */
-router.get('/', async (req, res) => {
+router.get('/', async (req, res, next) => {
   try {
     const { limit = 50, offset = 0, includeStubs = false } = req.query;
     const result = await noteService.listNotes(req.user.id, {
@@ -42,15 +41,14 @@ router.get('/', async (req, res) => {
     });
     res.json(result);
   } catch (err) {
-    console.error('[notes] List error:', err);
-    res.status(500).json({ error: 'Failed to list notes' });
+    next(err);
   }
 });
 
 /**
  * GET /notes/:id — Get a single note by ID.
  */
-router.get('/:id', async (req, res) => {
+router.get('/:id', async (req, res, next) => {
   try {
     const result = await noteService.getNote(req.user.id, req.params.id);
     if (result.error) {
@@ -58,15 +56,14 @@ router.get('/:id', async (req, res) => {
     }
     res.json(result.note);
   } catch (err) {
-    console.error('[notes] Get error:', err);
-    res.status(500).json({ error: 'Failed to get note' });
+    next(err);
   }
 });
 
 /**
  * PUT /notes/:id — Update a note.
  */
-router.put('/:id', preventDemoWrite, validate(updateNoteSchema, 'body'), async (req, res) => {
+router.put('/:id', preventDemoWrite, validate(updateNoteSchema, 'body'), async (req, res, next) => {
   try {
     const result = await noteService.updateNote(req.user.id, req.params.id, req.validated);
     if (result.error) {
@@ -74,15 +71,14 @@ router.put('/:id', preventDemoWrite, validate(updateNoteSchema, 'body'), async (
     }
     res.json(result.note);
   } catch (err) {
-    console.error('[notes] Update error:', err);
-    res.status(500).json({ error: 'Failed to update note' });
+    next(err);
   }
 });
 
 /**
  * DELETE /notes/:id — Delete a note.
  */
-router.delete('/:id', preventDemoWrite, async (req, res) => {
+router.delete('/:id', preventDemoWrite, async (req, res, next) => {
   try {
     const result = await noteService.deleteNote(req.user.id, req.params.id);
     if (result.error) {
@@ -90,15 +86,14 @@ router.delete('/:id', preventDemoWrite, async (req, res) => {
     }
     res.status(204).end();
   } catch (err) {
-    console.error('[notes] Delete error:', err);
-    res.status(500).json({ error: 'Failed to delete note' });
+    next(err);
   }
 });
 
 /**
  * GET /notes/:id/backlinks — Get notes that link to this note.
  */
-router.get('/:id/backlinks', async (req, res) => {
+router.get('/:id/backlinks', async (req, res, next) => {
   try {
     const result = await noteService.getBacklinks(req.user.id, req.params.id);
     if (result.error) {
@@ -106,8 +101,7 @@ router.get('/:id/backlinks', async (req, res) => {
     }
     res.json(result.backlinks);
   } catch (err) {
-    console.error('[notes] Backlinks error:', err);
-    res.status(500).json({ error: 'Failed to get backlinks' });
+    next(err);
   }
 });
 

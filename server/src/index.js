@@ -4,6 +4,8 @@
 import 'dotenv/config';
 import { validateEnvOrExit } from './config/env.js';
 import { createCorsOptions } from './config/cors.js';
+import { requestIdMiddleware, errorHandler, logRedactedError } from './utils/errors.js';
+import { terminateActiveWorkers } from './services/insightsService.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -28,6 +30,8 @@ const PORT = process.env.PORT || 3001;
 app.set('trust proxy', 1);
 
 // ─── Middleware ───────────────────────────────────────────────────
+
+app.use(requestIdMiddleware);
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -61,15 +65,49 @@ app.use('/export', exportRouter);
 
 // ─── Error handler ───────────────────────────────────────────────
 
-app.use((err, _req, res, _next) => {
-  if (err && err.code === 'CORS_FORBIDDEN') {
-    return res.status(403).json({ error: 'Not allowed by CORS' });
-  }
-  console.error('[server] Unhandled error:', err);
-  res.status(500).json({ error: 'Internal server error' });
-});
+app.use(errorHandler);
 
-// ─── Start ───────────────────────────────────────────────────────
+// ─── Start & Graceful Shutdown ───────────────────────────────────
+
+let httpServer = null;
+let isShuttingDown = false;
+
+export async function gracefulShutdown(signal, options = {}) {
+  const srv = options.server !== undefined ? options.server : httpServer;
+  const exitFn = options.exitFn || ((code) => process.exit(code));
+  const exitCode = options.exitCode ?? 0;
+
+  if (isShuttingDown && !options.force) return;
+  isShuttingDown = true;
+
+  console.log(`[server] Received ${signal}, shutting down gracefully...`);
+
+  const forceTimer = setTimeout(() => {
+    console.error('[server] Graceful shutdown timed out, forcing exit.');
+    exitFn(1);
+  }, 10000);
+  if (forceTimer.unref) forceTimer.unref();
+
+  try {
+    if (srv && typeof srv.close === 'function') {
+      await new Promise((resolve) => {
+        srv.close(() => resolve());
+      });
+    }
+    await terminateActiveWorkers();
+    await closeDriver();
+    clearTimeout(forceTimer);
+    exitFn(exitCode);
+  } catch (err) {
+    clearTimeout(forceTimer);
+    logRedactedError('server:shutdown', err);
+    exitFn(1);
+  } finally {
+    if (options.resetFlag) {
+      isShuttingDown = false;
+    }
+  }
+}
 
 async function start() {
   validateEnvOrExit(process.env);
@@ -80,24 +118,29 @@ async function start() {
     console.warn('[server] Neo4j not available — server will start but DB operations will fail.');
   }
 
-  app.listen(PORT, () => {
+  httpServer = app.listen(PORT, () => {
     console.log(`[server] Listening on http://localhost:${PORT}`);
   });
 }
 
-// Graceful shutdown
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, async () => {
-    console.log(`[server] Received ${signal}, shutting down...`);
-    await closeDriver();
-    process.exit(0);
-  });
-}
-
-// Only start listening if not running in test mode
 if (process.env.NODE_ENV !== 'test') {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+      gracefulShutdown(signal);
+    });
+  }
+
+  process.on('unhandledRejection', (reason) => {
+    logRedactedError('process:unhandledRejection', reason instanceof Error ? reason : new Error(String(reason)));
+  });
+
+  process.on('uncaughtException', (err) => {
+    logRedactedError('process:uncaughtException', err);
+    gracefulShutdown('uncaughtException', { exitCode: 1 });
+  });
+
   start().catch(err => {
-    console.error('[server] Failed to start:', err);
+    logRedactedError('server:startup', err);
     process.exit(1);
   });
 }
