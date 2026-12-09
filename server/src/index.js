@@ -3,6 +3,7 @@
  */
 import 'dotenv/config';
 import { validateEnvOrExit } from './config/env.js';
+import { createCorsOptions } from './config/cors.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -32,20 +33,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174')
-  .split(',')
-  .map((s) => s.trim());
-
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || origin.startsWith('http://localhost:')) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  credentials: true,
-}));
+app.use(cors(createCorsOptions()));
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -74,6 +62,9 @@ app.use('/export', exportRouter);
 // ─── Error handler ───────────────────────────────────────────────
 
 app.use((err, _req, res, _next) => {
+  if (err && err.code === 'CORS_FORBIDDEN') {
+    return res.status(403).json({ error: 'Not allowed by CORS' });
+  }
   console.error('[server] Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error' });
 });
