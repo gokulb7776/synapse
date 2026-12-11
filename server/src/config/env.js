@@ -44,9 +44,10 @@ const productionEnvSchema = z.object({
   NEO4J_USERNAME: nonEmpty,
   NEO4J_PASSWORD: nonEmpty,
   FIREBASE_PROJECT_ID: nonEmpty,
-  FIREBASE_CLIENT_EMAIL: nonEmpty.refine((val) => val.includes('@'), {
-    message: 'Invalid FIREBASE_CLIENT_EMAIL',
-  }),
+  FIREBASE_CLIENT_EMAIL: nonEmpty.refine(
+    (val) => val.includes('@') && val.endsWith('.gserviceaccount.com'),
+    { message: 'Invalid FIREBASE_CLIENT_EMAIL' }
+  ),
   FIREBASE_PRIVATE_KEY: nonEmpty,
   DEMO_USER_ID: z.string().optional(),
   DEMO_UID: z.string().optional(),

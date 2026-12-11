@@ -46,17 +46,20 @@ describe('Startup Environment Validation (env.js)', () => {
     expect(res.errorMessage).not.toContain('synapse-prod');
   });
 
-  it('rejects invalid CORS_ORIGIN (wildcard) and invalid NEO4J_URI without exposing values', () => {
+  it('rejects invalid CORS_ORIGIN (wildcard), personal gmail FIREBASE_CLIENT_EMAIL, and invalid NEO4J_URI without exposing values', () => {
     const res = validateEnv({
       ...validProdEnv,
       CORS_ORIGIN: '*',
       NEO4J_URI: 'http://not-a-neo4j-uri',
+      FIREBASE_CLIENT_EMAIL: 'personal@gmail.com',
     });
     expect(res.ok).toBe(false);
     expect(res.missingOrInvalid).toContain('CORS_ORIGIN');
     expect(res.missingOrInvalid).toContain('NEO4J_URI');
+    expect(res.missingOrInvalid).toContain('FIREBASE_CLIENT_EMAIL');
     expect(res.errorMessage).not.toContain('*');
     expect(res.errorMessage).not.toContain('http://not-a-neo4j-uri');
+    expect(res.errorMessage).not.toContain('personal@gmail.com');
   });
 
   it.each(DEV_ONLY_ENV_VARS)(

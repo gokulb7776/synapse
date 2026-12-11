@@ -40,9 +40,14 @@ export default function AppLayout() {
     setSidebarOpen(prev => !prev);
   }, []);
 
-  const handleLogout = useCallback(async () => {
+  const handleLogout = useCallback(async (redirectTo = '/') => {
     await logout();
-    navigate('/');
+    navigate(typeof redirectTo === 'string' ? redirectTo : '/');
+  }, [logout, navigate]);
+
+  const handleDemoCreateOwnGraph = useCallback(async () => {
+    await logout();
+    navigate('/signup');
   }, [logout, navigate]);
 
   return (
@@ -55,6 +60,7 @@ export default function AppLayout() {
           user={user}
           onToggleSidebar={toggleSidebar}
           onLogout={handleLogout}
+          onDemoSignup={handleDemoCreateOwnGraph}
           sidebarOpen={sidebarOpen}
         />
         <div className="app-content">

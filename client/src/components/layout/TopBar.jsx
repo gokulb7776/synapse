@@ -5,7 +5,7 @@ import './layout.css';
 /**
  * Top bar with sidebar toggle, user info, demo badge, and actions.
  */
-export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen }) {
+export default function TopBar({ user, onToggleSidebar, onLogout, onDemoSignup, sidebarOpen }) {
   const isDemo = Boolean(
     user?.isDemo ||
     user?.uid === 'demo-user-synapse' ||
@@ -37,7 +37,18 @@ export default function TopBar({ user, onToggleSidebar, onLogout, sidebarOpen })
         {isDemo && (
           <div className="topbar-demo-badge" role="status">
             <span className="demo-pill">Demo (read-only)</span>
-            <Link to="/signup" onClick={onLogout} className="demo-create-link">
+            <Link
+              to="/signup"
+              onClick={(e) => {
+                if (onDemoSignup) {
+                  e.preventDefault();
+                  onDemoSignup();
+                } else {
+                  onLogout();
+                }
+              }}
+              className="demo-create-link"
+            >
               Create your own graph
             </Link>
           </div>

@@ -1,6 +1,6 @@
 import { BRAND } from '../brand.js';
 import { useState, useCallback, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import NoteEditor from '../components/editor/NoteEditor.jsx';
 import ImportModal from '../components/import/ImportModal.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States.jsx';
@@ -14,11 +14,13 @@ import './dashboard.css';
 export default function DashboardPage() {
   const { noteId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { notes, loading, error, createNote, updateNote, deleteNote, fetchNotes } = useNotes();
   const [activeNote, setActiveNote] = useState(null);
   const [noteLoading, setNoteLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [actionError, setActionError] = useState(null);
 
   // Load specific note when noteId changes
   useEffect(() => {
@@ -37,34 +39,59 @@ export default function DashboardPage() {
   }, [noteId]);
 
   const handleExport = useCallback(async () => {
+    setActionError(null);
     try {
       setExporting(true);
       await exportApi.download();
     } catch (err) {
       console.error('Export failed:', err);
-      alert(err.message || 'Export failed');
+      setActionError(err.message || 'Export failed');
     } finally {
       setExporting(false);
     }
   }, []);
 
   const handleCreateNote = useCallback(async () => {
+    setActionError(null);
     try {
-      const note = await createNote({ title: 'Untitled', body: '' });
+      const existingTitles = new Set(notes.map(n => (n.title || '').trim().toLowerCase()));
+      let candidate = 'Untitled';
+      let suffix = 2;
+      while (existingTitles.has(candidate.toLowerCase())) {
+        candidate = `Untitled ${suffix}`;
+        suffix += 1;
+      }
+      const note = await createNote({ title: candidate, body: '' });
       navigate(`/app/note/${note.id}`);
     } catch (err) {
       console.error('Failed to create note:', err);
+      setActionError(err.message || 'Failed to create note');
     }
-  }, [createNote, navigate]);
+  }, [notes, createNote, navigate]);
+
+  // Support Command Palette "New note" navigation trigger
+  useEffect(() => {
+    if (location.state?.createNew && !loading) {
+      navigate(location.pathname, { replace: true, state: {} });
+      handleCreateNote();
+    }
+  }, [location.state, location.pathname, loading, navigate, handleCreateNote]);
 
   const handleSaveNote = useCallback(async (id, data) => {
+    setActionError(null);
     await updateNote(id, data);
   }, [updateNote]);
 
   const handleDeleteNote = useCallback(async (id) => {
-    await deleteNote(id);
-    if (noteId === id) {
-      navigate('/app');
+    setActionError(null);
+    try {
+      await deleteNote(id);
+      if (noteId === id) {
+        navigate('/app');
+      }
+    } catch (err) {
+      console.error('Failed to delete note:', err);
+      setActionError(err.message || 'Failed to delete note');
     }
   }, [deleteNote, noteId, navigate]);
 
@@ -125,6 +152,20 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {actionError && (
+          <div className="dashboard-action-error" role="alert">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              className="dashboard-action-error-close"
+              onClick={() => setActionError(null)}
+              aria-label="Dismiss error"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <LoadingState message={BRAND.app.loadingNotes} />
         ) : error ? (
@@ -142,10 +183,18 @@ export default function DashboardPage() {
         ) : (
           <div className="notes-items">
             {notes.map(note => (
-              <button
+              <div
                 key={note.id}
+                role="button"
+                tabIndex={0}
                 className={`note-item ${noteId === note.id ? 'note-item--active' : ''} ${note.isStub ? 'note-item--stub' : ''}`}
                 onClick={() => navigate(`/app/note/${note.id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/app/note/${note.id}`);
+                  }
+                }}
               >
                 <span className="note-item-title">{note.title || 'Untitled'}</span>
                 <div className="note-item-meta">
@@ -157,6 +206,7 @@ export default function DashboardPage() {
                   {note.isStub && <span className="stub-indicator">stub</span>}
                 </div>
                 <button
+                  type="button"
                   className="note-item-delete"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -166,7 +216,7 @@ export default function DashboardPage() {
                 >
                   ×
                 </button>
-              </button>
+              </div>
             ))}
           </div>
         )}
