@@ -162,3 +162,41 @@ test('executeApiRequest redirects once to /login?reason=expired when retry also 
   await sessionMod.handleSessionExpiredRedirect();
   assert.deepEqual(window.location.assignCalls, []);
 });
+
+test('performAccountDeletion clears state, logs out, and navigates to / only after API succeeds (preserving session on failure for retry)', async () => {
+  window.localStorage = createStorageMock({
+    synapse_auth_active: 'true',
+    synapse_demo_active: 'false',
+  });
+  let stateCleared = 0;
+  const unsub = sessionMod.subscribeSessionReset(() => { stateCleared += 1; });
+  let logoutCalls = 0;
+  const navCalls = [];
+
+  // Failure path: API fails -> session state NOT cleared, logout NOT called, no redirect (retryable!)
+  await assert.rejects(
+    () => sessionMod.performAccountDeletion({
+      deleteAccount: async () => { throw new Error('FIREBASE_DELETE_FAILED'); },
+      logout: async () => { logoutCalls += 1; },
+      navigate: (to, opts) => navCalls.push({ to, opts }),
+    }),
+    /FIREBASE_DELETE_FAILED/
+  );
+  assert.equal(stateCleared, 0);
+  assert.equal(logoutCalls, 0);
+  assert.equal(navCalls.length, 0);
+  assert.equal(window.localStorage.getItem('synapse_auth_active'), 'true');
+
+  // Success path: clears state, signs out (even if Firebase throws), navigates to /
+  await sessionMod.performAccountDeletion({
+    deleteAccount: async () => ({ deleted: true }),
+    logout: async () => { logoutCalls += 1; throw new Error('already invalidated'); },
+    navigate: (to, opts) => navCalls.push({ to, opts }),
+  });
+  unsub();
+
+  assert.equal(stateCleared, 1);
+  assert.equal(logoutCalls, 1);
+  assert.equal(window.localStorage.getItem('synapse_auth_active'), null);
+  assert.deepEqual(navCalls, [{ to: '/', opts: { replace: true } }]);
+});

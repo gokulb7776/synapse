@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { accountApi, exportApi } from '../services/api.js';
-import { resetSessionState } from '../services/sessionManager.js';
+import { performAccountDeletion } from '../services/sessionManager.js';
 import './SettingsPage.css';
 
 /**
@@ -44,16 +44,17 @@ export default function SettingsPage() {
     setError(null);
     setDeleting(true);
     try {
-      await accountApi.delete();
-      resetSessionState();
-      try {
-        await logout();
-      } catch {
-        // Session may already be invalidated after Firebase user deletion
-      }
-      navigate('/', { replace: true });
+      await performAccountDeletion({
+        deleteAccount: () => accountApi.delete(),
+        logout,
+        navigate,
+      });
     } catch (err) {
-      setError(err?.message || 'Failed to delete account');
+      const msg =
+        err?.message === 'Internal server error'
+          ? 'Account deletion failed before completion. Your session is still active — please try again.'
+          : (err?.message || 'Failed to delete account');
+      setError(msg);
       setDeleting(false);
     }
   };

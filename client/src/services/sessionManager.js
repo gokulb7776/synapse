@@ -139,3 +139,18 @@ export async function handleSessionExpiredRedirect() {
 export function resetRedirectGuardForTest() {
   redirectInFlight = false;
 }
+
+/**
+ * Execute account deletion in a safe, retryable order:
+ * only reset session state, sign out, and redirect AFTER the backend succeeds.
+ */
+export async function performAccountDeletion({ deleteAccount, logout, navigate }) {
+  await deleteAccount();
+  resetSessionState();
+  try {
+    await logout();
+  } catch {
+    // Session may already be invalidated after Firebase user deletion
+  }
+  navigate('/', { replace: true });
+}

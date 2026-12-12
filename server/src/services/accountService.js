@@ -7,12 +7,20 @@ import { auth } from '../config/firebase.js';
 import { isDemoUser } from '../config/demo.js';
 import { toCount } from '../config/quotas.js';
 import { cancelPendingRecompute } from './insightsService.js';
+import { logRedactedError } from '../utils/errors.js';
 
 const DEFAULT_BATCH_SIZE = 500;
 
 /**
  * Permanently delete a user's notes, stubs, tags, User node, and Firebase Auth account.
- * Data deletion runs in batches so large accounts do not exceed transaction memory limits.
+ *
+ * Order of operations (designed so every failure mode is safe & retryable):
+ * 1. Delete Neo4j data first (notes/stubs, tags, User) in idempotent batches.
+ *    If DB deletion fails mid-way, Firebase Auth credentials remain valid so the user
+ *    stays authenticated and can safely retry DELETE /account to finish cleanup.
+ * 2. Delete the Firebase Auth user via Admin SDK (ignoring `auth/user-not-found`).
+ *    If Firebase deletion fails after DB cleanup, zero user notes remain in Neo4j and
+ *    the user's token still allows retrying DELETE /account idempotently.
  *
  * @param {string} userId
  * @param {number} [batchSize=500]
@@ -79,7 +87,12 @@ export async function deleteUserAccount(userId, batchSize = DEFAULT_BATCH_SIZE) 
       await auth.deleteUser(userId);
     } catch (err) {
       if (err?.code !== 'auth/user-not-found') {
-        throw err;
+        logRedactedError('account:firebase-delete', err);
+        return {
+          error: 'Account data was removed, but authentication cleanup failed temporarily. Please retry deleting your account.',
+          status: 502,
+          code: 'FIREBASE_DELETE_FAILED',
+        };
       }
     }
   }

@@ -239,4 +239,130 @@ describe('Account Deletion (DELETE /account)', () => {
     );
     expect(tagBatchCalls).toHaveLength(2);
   });
+
+  it('derives UID strictly from verified token, ignoring body, query, and path params', async () => {
+    const bodyAndQueryRes = await request(app)
+      .delete('/account?uid=user-b&userId=user-b')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.43')
+      .send({ uid: 'user-b', userId: 'user-b' });
+
+    expect(bodyAndQueryRes.status).toBe(200);
+    expect(mockDeleteUser).toHaveBeenCalledTimes(1);
+    expect(mockDeleteUser).toHaveBeenCalledWith('user-a');
+    expect(dbState.users.get('user-a').userExists).toBe(false);
+    expect(dbState.users.get('user-b').notes).toHaveLength(2);
+
+    const paramRouteRes = await request(app)
+      .delete('/account/user-b')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.43');
+    expect(paramRouteRes.status).toBe(404);
+  });
+
+  it('is safe and retryable when database deletion fails mid-way (leaves Firebase intact until retry)', async () => {
+    dbState.users.get('user-a').notes = Array.from({ length: 4 }, (_, i) => ({
+      id: `n-${i}`,
+      isStub: false,
+    }));
+
+    // Fail on Tag deletion after notes succeeded
+    mockSessionRun.mockImplementationOnce(async (q, p) => {
+      // Allow auth MERGE
+      return { records: [] };
+    });
+
+    // Inject transient Neo4j failure when deleting tags on first attempt
+    const origImpl = mockSessionRun.getMockImplementation();
+    mockSessionRun.mockImplementation(async (query, params = {}) => {
+      if (query.includes('MATCH (t:Tag {ownerId: $userId})')) {
+        throw Object.assign(new Error('ServiceUnavailable: transient connection reset'), {
+          code: 'ServiceUnavailable',
+        });
+      }
+      return origImpl(query, params);
+    });
+
+    const failedRes = await request(app)
+      .delete('/account')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.44');
+
+    expect(failedRes.status).toBe(503);
+    expect(failedRes.body).toEqual({ error: 'database_unavailable' });
+    // Firebase user MUST NOT have been deleted so caller can retry!
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+    expect(dbState.users.get('user-a').notes).toHaveLength(0);
+    expect(dbState.users.get('user-a').tags).toEqual(['ai', 'graph']);
+    expect(dbState.users.get('user-a').userExists).toBe(true);
+
+    // Retry once DB recovers: completes remaining tags/User cleanup and deletes Firebase Auth user
+    mockSessionRun.mockImplementation(origImpl);
+
+    const retryRes = await request(app)
+      .delete('/account')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.44');
+
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body).toEqual({
+      deleted: true,
+      notesDeleted: 0,
+      tagsDeleted: 2,
+      userDeleted: 1,
+    });
+    expect(mockDeleteUser).toHaveBeenCalledTimes(1);
+    expect(mockDeleteUser).toHaveBeenCalledWith('user-a');
+    expect(dbState.users.get('user-a').tags).toEqual([]);
+    expect(dbState.users.get('user-a').userExists).toBe(false);
+  });
+
+  it('is safe and retryable when Firebase deleteUser fails after DB cleanup (and handles sequential DB then Firebase failures)', async () => {
+    const origImpl = mockSessionRun.getMockImplementation();
+    let tagChecks = 0;
+    mockSessionRun.mockImplementation(async (query, params = {}) => {
+      if (query.includes('MATCH (t:Tag {ownerId: $userId})')) {
+        tagChecks += 1;
+        if (tagChecks === 1) {
+          throw new Error('Unexpected transient Neo4j failure');
+        }
+      }
+      return origImpl(query, params);
+    });
+
+    // Attempt 1: DB fails before Firebase is reached -> 500
+    const firstAttempt = await request(app)
+      .delete('/account')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.45');
+    expect(firstAttempt.status).toBe(500);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+
+    // Attempt 2: DB succeeds, Firebase auth.deleteUser fails -> 502 FIREBASE_DELETE_FAILED
+    mockDeleteUser.mockRejectedValueOnce(new Error('Firebase network timeout'));
+    const secondAttempt = await request(app)
+      .delete('/account')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.45');
+
+    expect(secondAttempt.status).toBe(502);
+    expect(secondAttempt.body.code).toBe('FIREBASE_DELETE_FAILED');
+    // DB data is completely wiped already
+    expect(dbState.users.get('user-a')).toEqual({
+      notes: [],
+      tags: [],
+      userExists: false,
+    });
+
+    // Attempt 3: Retry completes Firebase user deletion idempotently (even after requireAuth MERGE)
+    const thirdAttempt = await request(app)
+      .delete('/account')
+      .set('Authorization', 'Bearer token-user-a')
+      .set('X-Forwarded-For', '198.51.100.45');
+
+    expect(thirdAttempt.status).toBe(200);
+    expect(thirdAttempt.body.deleted).toBe(true);
+    expect(mockDeleteUser).toHaveBeenCalledTimes(2);
+    expect(dbState.users.get('user-a').userExists).toBe(false);
+  });
 });
