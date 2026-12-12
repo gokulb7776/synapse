@@ -159,6 +159,8 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   }, [initialCenter]);
   const [showOrphans, setShowOrphans] = useState(true);
   const [nodeCap, setNodeCap] = useState(300);
+  const graphAbortRef = useRef(null);
+  const graphSeqRef = useRef(0);
 
   // Data state
   const [graphData, setGraphData] = useState({ nodes: [], edges: [], truncated: false });
@@ -253,8 +255,15 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     fetchTags();
   }, [fetchTags]);
 
-  // Fetch graph data from backend
+  // Fetch graph data from backend (canceling any stale in-flight filter request)
   const fetchGraph = useCallback(async () => {
+    if (graphAbortRef.current) {
+      graphAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    graphAbortRef.current = controller;
+    const mySeq = ++graphSeqRef.current;
+
     setLoading(true);
     setError(null);
     try {
@@ -268,7 +277,9 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
         params.depth = depth;
       }
 
-      const res = await graphApi.get(params);
+      const res = await graphApi.get(params, { signal: controller.signal });
+      if (mySeq !== graphSeqRef.current) return;
+
       setGraphData({
         nodes: res.nodes || [],
         edges: res.edges || [],
@@ -278,28 +289,40 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       if (res.cypher) {
         setActiveCypher(res.cypher);
       }
-
-      // Tag list is populated with counts from GET /tags via fetchTags()
     } catch (err) {
-      if (!err.isSessionAbort) {
+      if (mySeq !== graphSeqRef.current) return;
+      if (!err.isSessionAbort && !err.isCanceled) {
         console.error('Failed to load graph data:', err);
         setError(err.message || 'Failed to fetch graph data');
       }
     } finally {
-      setLoading(false);
+      if (mySeq === graphSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [tagFilter, centerNoteId, depth, showOrphans, nodeCap]);
+  }, [tagFilter, centerNoteId, depth, showOrphans, nodeCap, setActiveCypher]);
 
   useEffect(() => {
     fetchGraph();
+    return () => {
+      if (graphAbortRef.current) {
+        graphAbortRef.current.abort();
+        graphAbortRef.current = null;
+      }
+    };
   }, [fetchGraph]);
 
   // Clear all cached graph, insights, path, and selection state on sign-out / UID change
   useEffect(() => {
     return subscribeSessionReset(() => {
+      if (graphAbortRef.current) {
+        graphAbortRef.current.abort();
+        graphAbortRef.current = null;
+      }
+      graphSeqRef.current += 1;
       setGraphData({ nodes: [], edges: [], truncated: false });
       setAvailableTags([]);
-      setSelectedNode(null);
+      setSelectedNodeInfo(null);
       setPathResult(null);
       setPathError(null);
       setInsightsData({ topNotes: [], communitySizes: {}, computedAt: null });
@@ -482,8 +505,9 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       return;
     }
 
+    const containerEl = containerRef.current;
     const cy = cytoscape({
-      container: containerRef.current,
+      container: containerEl,
       elements,
       style: GRAPH_STYLES,
       boxSelectionEnabled: false,
@@ -494,7 +518,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     });
 
     cyRef.current = cy;
-    containerRef.current._cy = cy;
+    containerEl._cy = cy;
 
     // Run layout
     const layoutConfig = {
@@ -516,6 +540,28 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     } catch (err) {
       console.warn('fcose fallback to cose:', err);
       cy.layout({ name: 'cose', animate: false, fit: true, padding: 40 }).run();
+    }
+
+    if (cy.nodes().length === 1) {
+      cy.zoom(1.2);
+      cy.center();
+    }
+
+    const handleResize = () => {
+      if (cyRef.current && !cyRef.current.destroyed()) {
+        cyRef.current.resize();
+        cyRef.current.fit(null, 40);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (cyRef.current && !cyRef.current.destroyed()) {
+          cyRef.current.resize();
+        }
+      });
+      resizeObserver.observe(containerEl);
     }
 
     // Hover interactions: highlight node + neighbors and dim everything else (only when path result is not active)
@@ -574,8 +620,16 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     });
 
     return () => {
+      window.removeEventListener('resize', handleResize);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      cy.removeAllListeners();
       cy.destroy();
       cyRef.current = null;
+      if (containerEl) {
+        delete containerEl._cy;
+      }
     };
   }, [elements, loading, error, onSelectNote, navigate]);
 
@@ -593,7 +647,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   };
 
   const handleLoadMore = () => {
-    setNodeCap(prev => prev + 200);
+    setNodeCap(prev => Math.min(500, prev + 200));
   };
 
   const handleResetCenter = () => {
@@ -1009,10 +1063,16 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
         {/* Truncation notification & Load More */}
         {graphData.truncated && (
           <div className="graph-truncation-banner">
-            <span>Graph capped at {nodeCap} nodes for performance.</span>
-            <button className="btn btn-sm btn-outline" onClick={handleLoadMore}>
-              Load more
-            </button>
+            <span>
+              {nodeCap < 500
+                ? `Graph capped at ${nodeCap} nodes for performance.`
+                : 'Showing top 500 nodes (maximum view cap). Filter by tag or center on a note to narrow.'}
+            </span>
+            {nodeCap < 500 && (
+              <button className="btn btn-sm btn-outline" onClick={handleLoadMore}>
+                Load more
+              </button>
+            )}
           </div>
         )}
 

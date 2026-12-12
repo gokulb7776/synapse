@@ -70,7 +70,7 @@ export async function getGraphData(userId, options = {}) {
           ${includeOrphans ? '' : 'AND degree > 0'}
           OPTIONAL MATCH (n)-[:TAGGED]->(t:Tag)
           WITH n, degree, [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS tags
-          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags
+          RETURN DISTINCT n.id AS id, n.title AS title, n.isStub AS isStub, degree, tags, n.pageRank AS pageRank, n.communityId AS communityId
           ORDER BY degree DESC, n.title ASC
           LIMIT toInteger($fetchLimit)
         `;
@@ -139,8 +139,8 @@ export async function getGraphData(userId, options = {}) {
       const nodeIds = nodes.map(n => n.id);
       const nodeIdSet = new Set(nodeIds);
       const edgesQuery = `
-        MATCH (u:User {id: $userId})-[:OWNS]->(source:Note)-[r:LINKS_TO]->(target:Note)<-[:OWNS]-(u)
-        WHERE source.id IN $nodeIds AND target.id IN $nodeIds
+        MATCH (u:User {id: $userId})-[:OWNS]->(source:Note)-[r:LINKS_TO]->(target:Note)
+        WHERE (u)-[:OWNS]->(target) AND source.id IN $nodeIds AND target.id IN $nodeIds
         RETURN DISTINCT source.id AS source, target.id AS target
       `;
       const edgeRes = await session.run(edgesQuery, { userId, nodeIds });
@@ -163,6 +163,8 @@ export async function getGraphData(userId, options = {}) {
       nodes,
       edges,
       truncated,
+      limit: maxNodes,
+      maxLimit: 500,
       cypher,
     };
   } finally {

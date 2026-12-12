@@ -32,8 +32,26 @@ function emitActive() {
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const externalSignal = options.signal;
+  if (externalSignal?.aborted) {
+    const abortErr = new Error('Request aborted');
+    abortErr.name = 'AbortError';
+    abortErr.isCanceled = true;
+    throw abortErr;
+  }
+
   const { controller, cleanup } = registerRequestController();
   let timedOut = false;
+  let canceledByCaller = false;
+
+  const onExternalAbort = () => {
+    canceledByCaller = true;
+    controller.abort('caller-abort');
+  };
+  if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
   const timeoutId = setTimeout(() => {
     timedOut = true;
     controller.abort('timeout');
@@ -48,6 +66,12 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_M
       abortErr.isSessionAbort = true;
       throw abortErr;
     }
+    if (canceledByCaller) {
+      const abortErr = new Error('Request aborted');
+      abortErr.name = 'AbortError';
+      abortErr.isCanceled = true;
+      throw abortErr;
+    }
     if (timedOut && err.name !== 'AbortError') {
       const timeoutErr = new Error('Request timed out');
       timeoutErr.name = 'AbortError';
@@ -55,6 +79,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_M
     }
     throw err;
   } finally {
+    if (externalSignal && typeof externalSignal.removeEventListener === 'function') {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
     clearTimeout(timeoutId);
     cleanup();
   }
@@ -153,7 +180,7 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
       return res.json();
     } catch (err) {
       clearTimeout(slowTimer);
-      if (err.isSessionAbort) {
+      if (err.isSessionAbort || err.isCanceled) {
         throw err;
       }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -220,12 +247,12 @@ export const notesApi = {
 // ─── Graph API ──────────────────────────────────────────────────
 
 export const graphApi = {
-  get(params = {}) {
+  get(params = {}, requestOptions = {}) {
     const cleanParams = Object.fromEntries(
       Object.entries(params).filter(([_, v]) => v !== undefined && v !== null && v !== '')
     );
     const query = new URLSearchParams(cleanParams).toString();
-    return request(`/graph${query ? `?${query}` : ''}`);
+    return request(`/graph${query ? `?${query}` : ''}`, requestOptions);
   },
 };
 

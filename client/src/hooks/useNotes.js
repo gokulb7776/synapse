@@ -343,25 +343,29 @@ export function useAutosave(noteId, onSave, delay = 800, initialNote = null) {
   onSaveRef.current = onSave;
 
   const controllerRef = useRef(null);
-  if (!controllerRef.current) {
-    controllerRef.current = createAutosaveController({
-      saveFn: (id, data) => onSaveRef.current(id, data),
-      onStateChange: setState,
-      delay,
-    });
-  }
+  const getController = useCallback(() => {
+    if (!controllerRef.current) {
+      controllerRef.current = createAutosaveController({
+        saveFn: (id, data) => onSaveRef.current(id, data),
+        onStateChange: setState,
+        delay,
+      });
+    }
+    return controllerRef.current;
+  }, [delay]);
 
   useEffect(() => {
-    controllerRef.current.reset(noteId, {
+    const ctrl = getController();
+    ctrl.reset(noteId, {
       title: initialNote?.title || '',
       body: initialNote?.body || '',
       updatedAt: initialNote?.updatedAt || null,
     });
-  }, [noteId]);
+  }, [noteId, getController]);
 
   useEffect(() => {
-    const ctrl = controllerRef.current;
     const handleOnline = () => {
+      const ctrl = getController();
       const current = ctrl.getState();
       if (current.isDirty && current.saveStatus === 'error' && current.saveErrorCode !== 'NOTE_CONFLICT') {
         ctrl.retrySave();
@@ -370,31 +374,29 @@ export function useAutosave(noteId, onSave, delay = 800, initialNote = null) {
     window.addEventListener('online', handleOnline);
     return () => {
       window.removeEventListener('online', handleOnline);
+      const ctrl = controllerRef.current;
+      if (ctrl) {
+        ctrl.dispose();
+        controllerRef.current = null;
+      }
     };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      controllerRef.current?.dispose();
-      controllerRef.current = null;
-    };
-  }, []);
+  }, [getController]);
 
   const triggerSave = useCallback((data) => {
-    controllerRef.current?.triggerSave(data);
-  }, []);
+    getController().triggerSave(data);
+  }, [getController]);
 
   const retrySave = useCallback(() => {
-    return controllerRef.current?.retrySave();
-  }, []);
+    return getController().retrySave();
+  }, [getController]);
 
   const overwriteConflict = useCallback(() => {
-    return controllerRef.current?.overwriteConflict();
-  }, []);
+    return getController().overwriteConflict();
+  }, [getController]);
 
   const resetBaseline = useCallback((noteData) => {
-    controllerRef.current?.reset(noteId, noteData);
-  }, [noteId]);
+    getController().reset(noteId, noteData);
+  }, [noteId, getController]);
 
   return {
     ...state,
