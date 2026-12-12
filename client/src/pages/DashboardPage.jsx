@@ -1,5 +1,5 @@
 import { BRAND } from '../brand.js';
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import NoteEditor from '../components/editor/NoteEditor.jsx';
 import ImportModal from '../components/import/ImportModal.jsx';
@@ -19,25 +19,66 @@ export default function DashboardPage() {
   const { notes, loading, error, createNote, updateNote, deleteNote, fetchNotes } = useNotes();
   const [activeNote, setActiveNote] = useState(null);
   const [noteLoading, setNoteLoading] = useState(false);
+  const [noteError, setNoteError] = useState(null);
+  const noteAbortRef = useRef(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [actionError, setActionError] = useState(null);
 
+  const loadActiveNote = useCallback(async (id) => {
+    if (!id) {
+      setActiveNote(null);
+      setNoteError(null);
+      setNoteLoading(false);
+      return;
+    }
+    if (noteAbortRef.current) {
+      noteAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    noteAbortRef.current = controller;
+    setNoteLoading(true);
+    setNoteError(null);
+    try {
+      const note = await notesApi.get(id, { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setActiveNote(note);
+      }
+    } catch (err) {
+      if (!err.isCanceled && !err.isSessionAbort && !controller.signal.aborted) {
+        console.error('Failed to load note:', err);
+        setActiveNote(null);
+        setNoteError(err.message || 'Failed to load note');
+      }
+    } finally {
+      if (noteAbortRef.current === controller) {
+        noteAbortRef.current = null;
+        setNoteLoading(false);
+      }
+    }
+  }, []);
+
   // Load specific note when noteId changes
   useEffect(() => {
-    if (noteId) {
-      setNoteLoading(true);
-      notesApi.get(noteId)
-        .then(note => setActiveNote(note))
-        .catch(err => {
-          console.error('Failed to load note:', err);
-          setActiveNote(null);
-        })
-        .finally(() => setNoteLoading(false));
-    } else {
-      setActiveNote(null);
-    }
-  }, [noteId]);
+    loadActiveNote(noteId);
+    return () => {
+      if (noteAbortRef.current) {
+        noteAbortRef.current.abort();
+        noteAbortRef.current = null;
+      }
+    };
+  }, [noteId, loadActiveNote]);
+
+  // Auto-retry note fetch if the API recovers after a cold-start or offline failure
+  useEffect(() => {
+    const handleRecovered = () => {
+      if (noteId && noteError) {
+        loadActiveNote(noteId);
+      }
+    };
+    window.addEventListener('api:recovered', handleRecovered);
+    return () => window.removeEventListener('api:recovered', handleRecovered);
+  }, [noteId, noteError, loadActiveNote]);
 
   const handleExport = useCallback(async () => {
     setActionError(null);
@@ -236,6 +277,11 @@ export default function DashboardPage() {
       <div className="editor-area">
         {noteLoading ? (
           <LoadingState message={BRAND.app.loadingNote} />
+        ) : noteError ? (
+          <ErrorState
+            message={noteError}
+            onRetry={() => loadActiveNote(noteId)}
+          />
         ) : activeNote ? (
           <NoteEditor
             note={activeNote}

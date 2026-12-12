@@ -73,7 +73,17 @@ export function AuthProvider({ children }) {
     if (isDevBypass) {
       return;
     }
+    let resolved = false;
+    const authTimeout = setTimeout(() => {
+      if (!resolved) {
+        setLoading(false);
+        setError('Authentication initialization timed out. Please reload or log in.');
+      }
+    }, 10000);
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      resolved = true;
+      clearTimeout(authTimeout);
       if (firebaseUser) {
         if (firebaseUser.uid === 'demo-user-synapse' || (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true')) {
           firebaseUser.isDemo = true;
@@ -82,7 +92,10 @@ export function AuthProvider({ children }) {
       setUser(firebaseUser);
       setLoading(false);
     });
-    return unsub;
+    return () => {
+      clearTimeout(authTimeout);
+      unsub();
+    };
   }, [isDevBypass]);
 
   const login = useCallback(async (email, password) => {

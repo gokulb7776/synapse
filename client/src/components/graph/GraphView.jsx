@@ -336,14 +336,34 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     });
   }, [setActiveCypher]);
 
+  const [insightsError, setInsightsError] = useState(null);
+
+  // Auto-retry graph/tags load when API recovers from cold start or offline state
+  useEffect(() => {
+    const handleRecovered = () => {
+      if (error) {
+        fetchGraph();
+      }
+      if (availableTags.length === 0) {
+        fetchTags();
+      }
+    };
+    window.addEventListener('api:recovered', handleRecovered);
+    return () => window.removeEventListener('api:recovered', handleRecovered);
+  }, [error, fetchGraph, availableTags.length, fetchTags]);
+
   // Fetch insights from backend
   const fetchInsights = useCallback(async () => {
     setInsightsLoading(true);
+    setInsightsError(null);
     try {
       const data = await insightsApi.get();
       setInsightsData(data || { topNotes: [], communitySizes: {}, computedAt: null });
     } catch (err) {
-      console.error('Failed to load insights:', err);
+      if (!err.isCanceled && !err.isSessionAbort) {
+        console.error('Failed to load insights:', err);
+        setInsightsError(err.message || 'Failed to load insights');
+      }
     } finally {
       setInsightsLoading(false);
     }
@@ -1035,6 +1055,18 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
                   <span className="graph-insights-section-label">Top Notes (by PageRank)</span>
                   {insightsLoading ? (
                     <div className="graph-insights-loading">Loading insights...</div>
+                  ) : insightsError ? (
+                    <div className="graph-insights-error" role="alert">
+                      <span>{insightsError}</span>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ marginTop: 6, padding: '3px 8px', fontSize: '0.75rem' }}
+                        onClick={fetchInsights}
+                      >
+                        Retry
+                      </button>
+                    </div>
                   ) : (insightsData.topNotes || []).length === 0 ? (
                     <div className="graph-insights-empty">No notes computed yet. Click Recompute.</div>
                   ) : (

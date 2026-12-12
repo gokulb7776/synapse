@@ -14,20 +14,27 @@ import {
 
 export { API_URL };
 
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 2;
 const RETRY_DELAY = 2000;
-const REQUEST_TIMEOUT_MS = 15000;
+const MAX_BACKOFF_DELAY = 5000;
+const REQUEST_TIMEOUT_MS = 10000;
 const SLOW_WARNING_MS = 3500;
 
-function emitWaking(retryIn = 10) {
-  if (typeof window !== 'undefined') {
+function emitWaking(retryIn = 5) {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent('api:slow-or-waking', { detail: { retryIn } }));
   }
 }
 
 function emitActive() {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent('api:active'));
+  }
+}
+
+function emitRecovered() {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('api:recovered'));
   }
 }
 
@@ -95,6 +102,8 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
   const getTokenFn = deps.getIdToken || getIdToken;
   const onAuthExpiredFn = deps.onAuthExpired || handleSessionExpiredRedirect;
   const baseUrl = deps.apiUrl !== undefined ? deps.apiUrl : API_URL;
+  const maxRetries = typeof options.maxRetries === 'number' ? options.maxRetries : MAX_RETRIES;
+  const computeBackoffMs = deps.backoffDelayFn || ((attempt) => Math.min(MAX_BACKOFF_DELAY, RETRY_DELAY * (attempt + 1)));
 
   let token = await getTokenFn(false);
   if (!token) {
@@ -104,7 +113,7 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
   let authRetried = false;
   let lastError;
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const config = {
       ...options,
       headers: {
@@ -114,7 +123,7 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
       },
     };
 
-    const slowTimer = setTimeout(() => emitWaking(10), SLOW_WARNING_MS);
+    const slowTimer = setTimeout(() => emitWaking(5), SLOW_WARNING_MS);
 
     try {
       const res = await fetchFn(`${baseUrl}${path}`, config);
@@ -139,9 +148,10 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
 
       if (res.status === 503) {
         const body = await res.json().catch(() => ({}));
-        const delaySec = Math.round((RETRY_DELAY * (attempt + 1)) / 1000);
-        emitWaking(delaySec);
+        const backoffMs = computeBackoffMs(attempt);
+        const delaySec = Math.round(backoffMs / 1000);
         const isCapacity = body.error === 'capacity_reached';
+        if (!isCapacity) emitWaking(delaySec);
         lastError = new Error(
           isCapacity
             ? 'Capacity limit reached on the free tier. Writes are temporarily paused while existing notes remain readable.'
@@ -150,8 +160,8 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
         lastError.status = 503;
         lastError.code = body.error;
         lastError.isRetryable = !isCapacity;
-        if (!isCapacity && attempt < MAX_RETRIES) {
-          await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+        if (!isCapacity && attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, backoffMs));
           continue;
         }
         throw lastError;
@@ -191,11 +201,12 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
       const isTimeoutOrNetwork = err.name === 'AbortError' || err.name === 'TypeError';
       if (isTimeoutOrNetwork) {
         err.isRetryable = true;
-        const delaySec = Math.round((RETRY_DELAY * (attempt + 1)) / 1000);
+        const backoffMs = computeBackoffMs(attempt);
+        const delaySec = Math.round(backoffMs / 1000);
         emitWaking(delaySec);
         lastError = err;
-        if (attempt < MAX_RETRIES) {
-          await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, backoffMs));
           continue;
         }
       }
@@ -217,8 +228,8 @@ export const notesApi = {
     return request(`/notes${query ? `?${query}` : ''}`);
   },
 
-  get(id) {
-    return request(`/notes/${id}`);
+  get(id, requestOptions = {}) {
+    return request(`/notes/${id}`, requestOptions);
   },
 
   create(data) {
@@ -239,8 +250,8 @@ export const notesApi = {
     return request(`/notes/${id}`, { method: 'DELETE' });
   },
 
-  backlinks(id) {
-    return request(`/notes/${id}/backlinks`);
+  backlinks(id, requestOptions = {}) {
+    return request(`/notes/${id}/backlinks`, requestOptions);
   },
 };
 
@@ -276,17 +287,17 @@ export const pathApi = {
 // ─── Search API ─────────────────────────────────────────────────
 
 export const searchApi = {
-  query(q, limit = 20) {
+  query(q, limit = 20, requestOptions = {}) {
     const params = new URLSearchParams({ q, limit: String(limit) }).toString();
-    return request(`/search?${params}`);
+    return request(`/search?${params}`, { maxRetries: 0, ...requestOptions });
   },
 };
 
 // ─── Insights API ───────────────────────────────────────────────
 
 export const insightsApi = {
-  get() {
-    return request('/insights');
+  get(requestOptions = {}) {
+    return request('/insights', requestOptions);
   },
   recompute() {
     return request('/insights/recompute', { method: 'POST' });
@@ -305,11 +316,15 @@ export const accountApi = {
 
 export const healthApi = {
   async check() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { status: 'offline', db: false };
+    }
     try {
       const res = await fetchWithTimeout(`${API_URL}/health/db`, {}, 8000);
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.status === 'ok') {
         emitActive();
+        emitRecovered();
         return data;
       }
       return { status: data.status || 'degraded', db: false };

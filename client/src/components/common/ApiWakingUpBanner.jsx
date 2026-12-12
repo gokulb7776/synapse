@@ -2,88 +2,150 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { healthApi } from '../../services/api.js';
 import './api-banner.css';
 
+const INITIAL_BACKOFF_SEC = 5;
+const MAX_BACKOFF_SEC = 25;
+
 /**
- * "API is waking up" Banner.
- * Displays when the initial API call takes > 3.5 seconds or fails with cold-start errors (Render 503/cold start).
- * Provides countdown, retry with backoff, and dismisses when connection recovers.
+ * "API is waking up" / Offline Banner.
+ * - Deduplicates concurrent slow/503 signals (no toast/countdown spam).
+ * - Uses non-overlapping capped backoff (5s -> 10s -> 15s -> 20s -> 25s).
+ * - Automatically recovers and notifies active views (`api:recovered`) once reachable.
  */
 export default function ApiWakingUpBanner() {
   const [isWaking, setIsWaking] = useState(false);
-  const [retryCountdown, setRetryCountdown] = useState(10);
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+  const [retryCountdown, setRetryCountdown] = useState(INITIAL_BACKOFF_SEC);
   const [isRetrying, setIsRetrying] = useState(false);
-  const backoffRef = useRef(10);
-  const timerRef = useRef(null);
+
+  const isWakingRef = useRef(false);
+  const checkingRef = useRef(false);
+  const backoffRef = useRef(INITIAL_BACKOFF_SEC);
+  const tickTimerRef = useRef(null);
 
   const checkConnection = useCallback(async () => {
+    if (checkingRef.current) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setIsOffline(true);
+      return false;
+    }
+
+    checkingRef.current = true;
     setIsRetrying(true);
     try {
       const res = await healthApi.check();
       if (res && res.status === 'ok') {
+        isWakingRef.current = false;
         setIsWaking(false);
-        backoffRef.current = 10;
+        setIsOffline(false);
+        backoffRef.current = INITIAL_BACKOFF_SEC;
+        window.dispatchEvent(new CustomEvent('api:recovered'));
         return true;
       }
-    } catch {}
-    setIsRetrying(false);
+    } catch {
+      // Keep waking state active
+    } finally {
+      checkingRef.current = false;
+      setIsRetrying(false);
+    }
     return false;
   }, []);
 
   const handleRetryNow = useCallback(async () => {
-    clearInterval(timerRef.current);
+    clearTimeout(tickTimerRef.current);
     const ok = await checkConnection();
     if (!ok) {
-      // Increase backoff up to 25s
-      backoffRef.current = Math.min(25, backoffRef.current + 5);
+      backoffRef.current = Math.min(MAX_BACKOFF_SEC, backoffRef.current + 5);
       setRetryCountdown(backoffRef.current);
     }
   }, [checkConnection]);
 
   useEffect(() => {
     function handleWaking(e) {
-      setIsWaking(true);
-      if (e.detail?.retryIn) {
-        setRetryCountdown(e.detail.retryIn);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setIsOffline(true);
+      }
+      if (!isWakingRef.current) {
+        isWakingRef.current = true;
+        backoffRef.current = INITIAL_BACKOFF_SEC;
+        setIsWaking(true);
+        setRetryCountdown(e.detail?.retryIn || INITIAL_BACKOFF_SEC);
       }
     }
 
     function handleActive() {
+      const wasDown = isWakingRef.current;
+      isWakingRef.current = false;
       setIsWaking(false);
-      backoffRef.current = 10;
+      setIsOffline(false);
+      backoffRef.current = INITIAL_BACKOFF_SEC;
+      if (wasDown) {
+        window.dispatchEvent(new CustomEvent('api:recovered'));
+      }
+    }
+
+    function handleOffline() {
+      setIsOffline(true);
+      isWakingRef.current = true;
+      setIsWaking(true);
+    }
+
+    function handleOnline() {
+      setIsOffline(false);
+      checkConnection();
     }
 
     window.addEventListener('api:slow-or-waking', handleWaking);
     window.addEventListener('api:active', handleActive);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
 
     return () => {
       window.removeEventListener('api:slow-or-waking', handleWaking);
       window.removeEventListener('api:active', handleActive);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
     };
-  }, []);
+  }, [checkConnection]);
 
-  // Countdown timer while waking
+  // Non-overlapping 1s countdown loop with capped backoff
   useEffect(() => {
     if (!isWaking) {
-      clearInterval(timerRef.current);
+      clearTimeout(tickTimerRef.current);
       return;
     }
 
-    timerRef.current = setInterval(() => {
-      setRetryCountdown((prev) => {
-        if (prev <= 1) {
-          checkConnection().then((ok) => {
-            if (!ok) {
-              backoffRef.current = Math.min(25, backoffRef.current + 5);
-              setRetryCountdown(backoffRef.current);
-            }
-          });
-          return backoffRef.current;
+    let cancelled = false;
+    const scheduleNext = () => {
+      tickTimerRef.current = setTimeout(async () => {
+        if (cancelled) return;
+        if (isOffline) {
+          scheduleNext();
+          return;
         }
-        return prev - 1;
-      });
-    }, 1000);
+        setRetryCountdown((prev) => {
+          if (prev <= 1) {
+            checkConnection().then((ok) => {
+              if (!cancelled && !ok) {
+                backoffRef.current = Math.min(MAX_BACKOFF_SEC, backoffRef.current + 5);
+                setRetryCountdown(backoffRef.current);
+              }
+            });
+            return backoffRef.current;
+          }
+          return prev - 1;
+        });
+        scheduleNext();
+      }, 1000);
+    };
 
-    return () => clearInterval(timerRef.current);
-  }, [isWaking, checkConnection]);
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      clearTimeout(tickTimerRef.current);
+    };
+  }, [isWaking, isOffline, checkConnection]);
 
   if (!isWaking) return null;
 
@@ -92,7 +154,15 @@ export default function ApiWakingUpBanner() {
       <div className="api-banner-content">
         <span className="api-banner-pulse" aria-hidden="true" />
         <span className="api-banner-text">
-          <strong>API is waking up</strong> — Free tier server is starting up (this may take up to 30 seconds). Retrying in {retryCountdown}s...
+          {isOffline ? (
+            <>
+              <strong>You are offline</strong> — Waiting for network connection before retrying automatically.
+            </>
+          ) : (
+            <>
+              <strong>API is waking up</strong> — Server is starting up or temporarily unreachable. Retrying in {retryCountdown}s...
+            </>
+          )}
         </span>
       </div>
       <button

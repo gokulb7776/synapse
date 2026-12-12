@@ -16,6 +16,7 @@ export default function SearchBar({ onSelectNote, placeholder = 'Search notes...
   const [error, setError] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [retryCount, setRetryCount] = useState(0);
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
@@ -38,22 +39,32 @@ export default function SearchBar({ onSelectNote, placeholder = 'Search notes...
     setError(null);
     setIsOpen(true);
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const data = await searchApi.query(trimmed, 20);
-        setResults(Array.isArray(data) ? data : []);
-        setSelectedIndex(-1);
+        const data = await searchApi.query(trimmed, 20, { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setResults(Array.isArray(data) ? data : []);
+          setSelectedIndex(-1);
+        }
       } catch (err) {
-        console.error('Search failed:', err);
-        setError(err.message || 'Search failed');
-        setResults([]);
+        if (!err.isCanceled && !err.isSessionAbort && !controller.signal.aborted) {
+          console.error('Search failed:', err);
+          setError(err.message || 'Search failed');
+          setResults([]);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 250);
 
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, retryCount]);
 
   // Clear search state on session reset / sign-out / UID change
   useEffect(() => {
@@ -176,6 +187,14 @@ export default function SearchBar({ onSelectNote, placeholder = 'Search notes...
           ) : error ? (
             <div className="search-dropdown-status search-dropdown-error" role="alert">
               <span>{error}</span>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ marginLeft: 8, padding: '2px 8px', fontSize: '0.75rem' }}
+                onClick={() => setRetryCount(c => c + 1)}
+              >
+                Retry
+              </button>
             </div>
           ) : results.length === 0 ? (
             <div className="search-dropdown-status search-dropdown-empty" role="status">

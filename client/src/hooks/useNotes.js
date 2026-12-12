@@ -59,14 +59,27 @@ export function useNotes() {
     await fetchNotes();
   }, [fetchNotes]);
 
+  const errorRef = useRef(error);
+  errorRef.current = error;
+
   useEffect(() => {
     fetchNotes();
-    return subscribeSessionReset(() => {
+    const handleRecovered = () => {
+      if (errorRef.current) {
+        fetchNotes();
+      }
+    };
+    window.addEventListener('api:recovered', handleRecovered);
+    const unsubscribeReset = subscribeSessionReset(() => {
       setNotes([]);
       setTotal(0);
       setError(null);
       setLoading(false);
     });
+    return () => {
+      window.removeEventListener('api:recovered', handleRecovered);
+      unsubscribeReset();
+    };
   }, [fetchNotes]);
 
   return {

@@ -114,15 +114,32 @@ export default function LandingPage() {
 
   const navigate = useNavigate();
   const [demoLoading, setDemoLoading] = useState(false);
+  const [demoWaking, setDemoWaking] = useState(false);
+  const [demoError, setDemoError] = useState(null);
 
   const handleExploreDemo = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setDemoError('You appear to be offline. Reconnect and try again.');
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort('timeout'), 15000);
+    const wakingId = setTimeout(() => setDemoWaking(true), 3000);
+
     try {
       setDemoLoading(true);
+      setDemoWaking(false);
+      setDemoError(null);
       const res = await fetch(`${API_URL}/auth/demo`, {
         method: 'POST',
+        signal: controller.signal,
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (res.status === 503) {
+          throw new Error('Server or database is waking up. Please try again in a moment.');
+        }
         throw new Error(body.error || 'Failed to initialize demo');
       }
       const data = await res.json();
@@ -141,9 +158,16 @@ export default function LandingPage() {
       navigate('/app/graph');
     } catch (err) {
       console.error('Failed to explore demo:', err);
-      alert(err.message || 'Failed to start demo');
+      if (err.name === 'AbortError') {
+        setDemoError('The API server is waking up or timed out. Please retry.');
+      } else {
+        setDemoError(err.message || 'Failed to start demo');
+      }
     } finally {
+      clearTimeout(timeoutId);
+      clearTimeout(wakingId);
       setDemoLoading(false);
+      setDemoWaking(false);
     }
   };
 
@@ -274,9 +298,45 @@ export default function LandingPage() {
                 className="btn btn-secondary appear appear--soft"
                 style={{ '--d': '1.08s' }}
               >
-                {demoLoading ? 'Starting demo...' : BRAND.landing.cta.secondary}
+                {demoWaking ? 'Waking server...' : demoLoading ? 'Starting demo...' : BRAND.landing.cta.secondary}
               </button>
             </div>
+            {demoError && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: '14px',
+                  padding: '10px 14px',
+                  borderRadius: '8px',
+                  background: 'rgba(127, 29, 29, 0.85)',
+                  border: '1px solid rgba(248, 113, 113, 0.45)',
+                  color: '#fef2f2',
+                  fontSize: '0.875rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  maxWidth: '520px',
+                }}
+              >
+                <span style={{ flex: 1 }}>{demoError}</span>
+                <button
+                  type="button"
+                  onClick={handleExploreDemo}
+                  style={{
+                    background: 'rgba(255,255,255,0.16)',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '4px 10px',
+                    cursor: 'pointer',
+                    fontSize: '0.8rem',
+                    fontWeight: 500,
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
           </div>
         </main>
 
