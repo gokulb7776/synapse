@@ -103,4 +103,24 @@ describe('Startup Environment Validation (env.js)', () => {
     expect(proc.stderr).toContain('DEV_AUTH_BYPASS');
     expect(proc.stderr).not.toContain('do-not-leak-this-password');
   });
+
+  it('starts cleanly with only the required Render production variables (without optional PORT or DEMO_USER_ID)', () => {
+    const renderRequiredOnly = {
+      NODE_ENV: 'production',
+      CORS_ORIGIN: 'https://my-synapse.vercel.app',
+      NEO4J_URI: 'neo4j+s://example.databases.neo4j.io',
+      NEO4J_USERNAME: 'neo4j',
+      NEO4J_PASSWORD: 'super-secret-password-value',
+      FIREBASE_PROJECT_ID: 'synapse-prod',
+      FIREBASE_CLIENT_EMAIL: 'firebase-adminsdk@synapse-prod.iam.gserviceaccount.com',
+      FIREBASE_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\\nFAKEKEYDATA\\n-----END PRIVATE KEY-----\\n',
+    };
+    const res = validateEnv(renderRequiredOnly);
+    expect(res).toEqual({
+      ok: true,
+      missingOrInvalid: [],
+      forbiddenDevVars: [],
+      errorMessage: null,
+    });
+  });
 });
