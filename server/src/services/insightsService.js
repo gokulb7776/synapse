@@ -64,6 +64,14 @@ export function runInsightsInWorker(nodeIds, edges, seed = 42) {
   });
 }
 
+export function cancelPendingRecompute(userId) {
+  if (debounceTimers.has(userId)) {
+    clearTimeout(debounceTimers.get(userId));
+    debounceTimers.delete(userId);
+  }
+  lastManualRecompute.delete(userId);
+}
+
 /**
  * Cancel all pending debounce timers and terminate active worker threads (for graceful shutdown).
  */

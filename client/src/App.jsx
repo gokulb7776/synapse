@@ -10,6 +10,7 @@ const SignupPage = lazy(() => import('./components/auth/SignupPage.jsx'));
 const AppLayout = lazy(() => import('./components/layout/AppLayout.jsx'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
 const GraphPage = lazy(() => import('./pages/GraphPage.jsx'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
 const BrandPage = import.meta.env.DEV ? lazy(() => import('./pages/BrandPage.jsx')) : null;
@@ -55,6 +56,7 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="note/:noteId" element={<DashboardPage />} />
             <Route path="graph" element={<GraphPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>
 

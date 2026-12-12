@@ -21,6 +21,7 @@ import searchRouter from './routes/search.js';
 import insightsRouter from './routes/insights.js';
 import importRouter from './routes/import.js';
 import exportRouter from './routes/export.js';
+import accountRouter from './routes/account.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -56,6 +57,7 @@ app.use('/search', searchRouter);
 app.use('/insights', insightsRouter);
 app.use('/import', importRouter);
 app.use('/export', exportRouter);
+app.use('/account', accountRouter);
 
 // ─── Error handler ───────────────────────────────────────────────
 
