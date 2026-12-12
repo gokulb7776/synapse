@@ -9,7 +9,7 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "test": "vitest run",
-    "test:unit": "vitest run tests/parser.test.js tests/auth-isolation.test.js tests/stub-lifecycle.test.js tests/link-sync.test.js tests/dev-auth-bypass.test.js tests/env.test.js tests/proxy.test.js tests/cors.test.js tests/health.test.js tests/errors-and-shutdown.test.js tests/quotas-and-limits.test.js tests/account-delete.test.js",
+    "test:unit": "vitest run tests/parser.test.js tests/auth-isolation.test.js tests/stub-lifecycle.test.js tests/link-sync.test.js tests/dev-auth-bypass.test.js tests/env.test.js tests/proxy.test.js tests/cors.test.js tests/health.test.js tests/errors-and-shutdown.test.js tests/quotas-and-limits.test.js tests/account-delete.test.js tests/request-logging.test.js",
     "test:integration": "TEST_NEO4J_URI=bolt://localhost:7687 vitest run",
     "test:watch": "vitest",
     "db:init": "node scripts/db-init.js",

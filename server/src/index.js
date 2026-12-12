@@ -5,6 +5,7 @@ import 'dotenv/config';
 import { validateEnvOrExit } from './config/env.js';
 import { createCorsOptions } from './config/cors.js';
 import { requestIdMiddleware, errorHandler, logRedactedError } from './utils/errors.js';
+import { requestLoggerMiddleware } from './middleware/requestLogger.js';
 import { terminateActiveWorkers } from './services/insightsService.js';
 import express from 'express';
 import cors from 'cors';
@@ -33,6 +34,7 @@ app.set('trust proxy', 1);
 // ─── Middleware ───────────────────────────────────────────────────
 
 app.use(requestIdMiddleware);
+app.use(requestLoggerMiddleware);
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
