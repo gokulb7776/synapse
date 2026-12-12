@@ -11,6 +11,7 @@ import {
   registerRequestController,
   handleSessionExpiredRedirect,
 } from './sessionManager.js';
+import { setLastRequestId } from './requestId.js';
 
 export { API_URL };
 
@@ -128,6 +129,8 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
     try {
       const res = await fetchFn(`${baseUrl}${path}`, config);
       clearTimeout(slowTimer);
+      const headerReqId = typeof res.headers?.get === 'function' ? res.headers.get('x-request-id') : null;
+      if (headerReqId) setLastRequestId(headerReqId);
 
       if (res.status === 401) {
         if (!authRetried) {
@@ -171,6 +174,7 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (body.requestId) setLastRequestId(body.requestId);
         let message = body.error || `Request failed: ${res.status}`;
         if (body.details && typeof body.details === 'object') {
           const fieldMsgs = Object.values(body.details).flat().filter((m) => typeof m === 'string' && m.length > 0);

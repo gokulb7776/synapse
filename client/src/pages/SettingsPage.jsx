@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BRAND } from '../brand.js';
 import { useAuth } from '../hooks/useAuth.jsx';
+import { useDocumentHead } from '../hooks/useDocumentHead.js';
 import { accountApi, exportApi } from '../services/api.js';
 import { performAccountDeletion } from '../services/sessionManager.js';
 import './SettingsPage.css';
@@ -17,6 +19,8 @@ export default function SettingsPage() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState(null);
   const [exportError, setExportError] = useState(null);
+
+  useDocumentHead({ title: `Settings — ${BRAND.name}`, noindex: true });
 
   const isDemo = Boolean(
     user?.isDemo ||

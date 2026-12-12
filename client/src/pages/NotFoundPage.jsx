@@ -1,9 +1,15 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { BRAND } from '../brand.js';
 import { LogoMark } from '../components/brand/Logo.jsx';
+import { useDocumentHead } from '../hooks/useDocumentHead.js';
+import { getOrCreateRequestId } from '../services/requestId.js';
 import './notfound.css';
 
 export default function NotFoundPage() {
+  useDocumentHead({ title: `${BRAND.notFound.title} — ${BRAND.name}`, noindex: true });
+  const requestId = useMemo(() => getOrCreateRequestId(), []);
+
   return (
     <main className="notfound-wrapper">
       <div className="notfound-container">
@@ -16,6 +22,7 @@ export default function NotFoundPage() {
           <div className="notfound-badge">404</div>
           <h1 className="notfound-title">{BRAND.notFound.title}</h1>
           <p className="notfound-desc">{BRAND.notFound.description}</p>
+          <p className="notfound-request-id">Request ID: <code>{requestId}</code></p>
           <div className="notfound-actions">
             <Link to="/app" className="btn btn-primary notfound-btn">
               Open Notes

@@ -3,9 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { BRAND } from '../../brand.js';
 import { LogoMark } from '../brand/Logo.jsx';
+import { useDocumentHead } from '../../hooks/useDocumentHead.js';
 import './auth.css';
 
 export default function SignupPage() {
+  useDocumentHead({ title: `${BRAND.auth.signupTitle} — ${BRAND.name}`, noindex: true });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');

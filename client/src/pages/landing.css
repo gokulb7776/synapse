@@ -565,14 +565,39 @@ button:active {
 }
 
 /* ─── Stats Footer ────────────────────────────────────────────── */
+.landing-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 var(--stats-x) 20px;
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+
 .stats {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 0 var(--stats-x) var(--stats-y);
-  padding-bottom: max(var(--stats-y), env(safe-area-inset-bottom));
+  padding: 0;
   color: var(--stat);
+}
+
+.landing-credit {
+  text-align: center;
+  font-size: 12px;
+  color: #b8b8b8;
+  letter-spacing: -0.01em;
+  text-shadow: 0 0 12px rgba(0, 0, 0, 0.85);
+}
+
+.landing-credit-link {
+  color: #e6e6e6;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.landing-credit-link:hover {
+  color: #ffffff;
 }
 
 .stat {
@@ -931,10 +956,14 @@ button:active {
     max-width: 100%;
   }
 
+  .landing-footer {
+    padding: 0 20px 18px;
+  }
+
   .stats {
     flex-direction: column;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
     white-space: normal;
     text-align: center;
   }

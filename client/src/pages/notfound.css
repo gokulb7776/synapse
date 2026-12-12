@@ -83,3 +83,16 @@
   border-radius: 6px;
   text-decoration: none;
 }
+
+.notfound-request-id {
+  font-size: 0.78rem;
+  color: var(--text-muted, #94a3b8);
+  margin: -0.75rem 0 1.5rem 0;
+}
+
+.notfound-request-id code {
+  color: var(--text-secondary, #cbd5e1);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 6px;
+  border-radius: 4px;
+}

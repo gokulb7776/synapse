@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../brand.js';
 import { API_URL } from '../config/apiBase.js';
 import { LogoMark } from '../components/brand/Logo.jsx';
+import { useDocumentHead } from '../hooks/useDocumentHead.js';
 import './landing.css';
 
 const InteractiveHeroBackground = lazy(() => import('../components/landing/InteractiveHeroBackground.jsx'));
@@ -171,9 +172,7 @@ export default function LandingPage() {
     }
   };
 
-  useEffect(() => {
-    document.title = BRAND.documentTitle;
-  }, []);
+  useDocumentHead({ title: BRAND.documentTitle, noindex: false });
 
   return (
     <div className="landing-wrapper">
@@ -341,33 +340,52 @@ export default function LandingPage() {
         </main>
 
         {/* ─── Stats Footer ─────────────────────────────────────────── */}
-        <footer className="stats">
-          <div className="stat appear appear--stat" style={{ '--d': '1.12s' }}>
-            <svg className="stat-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M8.2 11.8a3.5 3.5 0 0 0 4.95 0l2.83-2.83a3.5 3.5 0 0 0-4.95-4.95l-1.42 1.41" />
-              <path d="M11.8 8.2a3.5 3.5 0 0 0-4.95 0L4.02 11.03a3.5 3.5 0 0 0 4.95 4.95l1.41-1.41" />
-            </svg>
-            <span>{BRAND.landing.stats[0].label}</span>
+        <footer className="landing-footer">
+          <div className="stats">
+            <div className="stat appear appear--stat" style={{ '--d': '1.12s' }}>
+              <svg className="stat-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M8.2 11.8a3.5 3.5 0 0 0 4.95 0l2.83-2.83a3.5 3.5 0 0 0-4.95-4.95l-1.42 1.41" />
+                <path d="M11.8 8.2a3.5 3.5 0 0 0-4.95 0L4.02 11.03a3.5 3.5 0 0 0 4.95 4.95l1.41-1.41" />
+              </svg>
+              <span>{BRAND.landing.stats[0].label}</span>
+            </div>
+
+            <div className="stat appear appear--stat" style={{ '--d': '1.28s' }}>
+              <svg className="stat-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="5" cy="14" r="2.2" />
+                <circle cx="15" cy="14" r="2.2" />
+                <circle cx="10" cy="5" r="2.2" />
+                <path d="M6.8 12.6l4.4-5.2M13.2 12.6l-4.4-5.2" />
+                <path d="M7.2 14h5.6" />
+              </svg>
+              <span>{BRAND.landing.stats[1].label}</span>
+            </div>
+
+            <div className="stat appear appear--stat" style={{ '--d': '1.44s' }}>
+              <svg className="stat-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="4" y="8.5" width="12" height="9" rx="2" />
+                <path d="M6.5 8.5V6a3.5 3.5 0 0 1 7 0v2.5" />
+                <circle cx="10" cy="13" r="1" fill="currentColor" />
+              </svg>
+              <span>{BRAND.landing.stats[2].label}</span>
+            </div>
           </div>
 
-          <div className="stat appear appear--stat" style={{ '--d': '1.28s' }}>
-            <svg className="stat-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="5" cy="14" r="2.2" />
-              <circle cx="15" cy="14" r="2.2" />
-              <circle cx="10" cy="5" r="2.2" />
-              <path d="M6.8 12.6l4.4-5.2M13.2 12.6l-4.4-5.2" />
-              <path d="M7.2 14h5.6" />
-            </svg>
-            <span>{BRAND.landing.stats[1].label}</span>
-          </div>
-
-          <div className="stat appear appear--stat" style={{ '--d': '1.44s' }}>
-            <svg className="stat-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="4" y="8.5" width="12" height="9" rx="2" />
-              <path d="M6.5 8.5V6a3.5 3.5 0 0 1 7 0v2.5" />
-              <circle cx="10" cy="13" r="1" fill="currentColor" />
-            </svg>
-            <span>{BRAND.landing.stats[2].label}</span>
+          <div className="landing-credit">
+            <span>Built by Gokul B</span>
+            {githubUrl && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <a
+                  href={githubUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="landing-credit-link"
+                >
+                  GitHub
+                </a>
+              </>
+            )}
           </div>
         </footer>
       </div>

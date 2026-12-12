@@ -5,6 +5,7 @@ import NoteEditor from '../components/editor/NoteEditor.jsx';
 import ImportModal from '../components/import/ImportModal.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States.jsx';
 import { useNotes } from '../hooks/useNotes.js';
+import { useDocumentHead } from '../hooks/useDocumentHead.js';
 import { notesApi, exportApi } from '../services/api.js';
 import { confirmLeaveIfUnsaved, bypassNextUnsavedPrompt } from '../services/sessionManager.js';
 import './dashboard.css';
@@ -24,6 +25,15 @@ export default function DashboardPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [actionError, setActionError] = useState(null);
+
+  useDocumentHead({
+    title: noteId && activeNote?.title
+      ? `${activeNote.title} — ${BRAND.name}`
+      : noteId
+        ? `Note — ${BRAND.name}`
+        : `Notes — ${BRAND.name}`,
+    noindex: true,
+  });
 
   const loadActiveNote = useCallback(async (id) => {
     if (!id) {

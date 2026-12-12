@@ -3,9 +3,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { BRAND } from '../../brand.js';
 import { LogoMark } from '../brand/Logo.jsx';
+import { useDocumentHead } from '../../hooks/useDocumentHead.js';
 import './auth.css';
 
 export default function LoginPage() {
+  useDocumentHead({ title: `${BRAND.auth.loginTitle} — ${BRAND.name}`, noindex: true });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
