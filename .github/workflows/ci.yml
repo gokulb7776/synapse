@@ -76,8 +76,11 @@ jobs:
           TEST_NEO4J_PASSWORD: testpassword
         run: npm run test:integration
 
+      - name: Production dependency audit (non-blocking)
+        run: npm audit --omit=dev || true
+
   client:
-    name: Client (Build)
+    name: Client (Test & Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -97,5 +100,11 @@ jobs:
       - name: Install client dependencies
         run: npm ci
 
+      - name: Run client tests
+        run: npm test
+
       - name: Build production bundle
         run: npm run build
+
+      - name: Production dependency audit (non-blocking)
+        run: npm audit --omit=dev || true

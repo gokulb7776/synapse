@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "test": "node --test tests/session-hygiene.test.js tests/xss-security.test.js",
     "emulator:auth": "npx firebase-tools@latest emulators:start --only auth"
   },
   "dependencies": {
