@@ -80,6 +80,15 @@
   background: var(--danger-dim);
 }
 
+.editor-error-banner {
+  padding: 8px 24px;
+  background: var(--danger-dim);
+  color: var(--danger);
+  border-bottom: 1px solid rgba(255, 82, 82, 0.25);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 /* ─── Split view ─────────────────────────────────────────────── */
 .editor-split {
   flex: 1;

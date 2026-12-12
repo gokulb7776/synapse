@@ -311,8 +311,12 @@ export const importApi = {
             emitActive();
             resolve(json);
           } else {
-            if (xhr.status === 503 && json.error !== 'capacity_reached') emitWaking(10);
-            const err = new Error(json.error || `Import failed with status ${xhr.status}`);
+            const isCapacity = xhr.status === 503 && json.error === 'capacity_reached';
+            if (xhr.status === 503 && !isCapacity) emitWaking(10);
+            const message = isCapacity
+              ? 'Capacity limit reached on the free tier. Writes are temporarily paused while existing notes remain readable.'
+              : (json.error || `Import failed with status ${xhr.status}`);
+            const err = new Error(message);
             err.status = xhr.status;
             err.code = json.code || json.error;
             err.details = json;

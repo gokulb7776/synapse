@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import { requireAuth } from '../middleware/auth.js';
 import { preventDemoWrite } from '../middleware/readOnlyGuard.js';
+import { userWriteRateLimiter } from '../middleware/rateLimiters.js';
 import { importNotes, checkImportRateLimit } from '../services/importService.js';
 
 const router = express.Router();
@@ -50,7 +51,7 @@ function handleUpload(req, res, next) {
  * POST /import
  * Multipart file import for .md notes.
  */
-router.post('/', requireAuth, preventDemoWrite, handleUpload, async (req, res, next) => {
+router.post('/', requireAuth, preventDemoWrite, userWriteRateLimiter, handleUpload, async (req, res, next) => {
   try {
     const userId = req.user?.id || req.user?.uid;
     if (!userId) {
@@ -112,6 +113,12 @@ router.post('/', requireAuth, preventDemoWrite, handleUpload, async (req, res, n
 
     // Execute two-pass batched import
     const report = await importNotes(userId, files);
+    if (report?.error) {
+      return res.status(report.status || 500).json({
+        error: report.error,
+        ...(report.code ? { code: report.code } : {}),
+      });
+    }
     return res.status(200).json(report);
   } catch (err) {
     next(err);

@@ -79,6 +79,7 @@ export function useNotes() {
  */
 export function useAutosave(noteId, onSave, delay = 800) {
   const [saveStatus, setSaveStatus] = useState('idle');
+  const [saveError, setSaveError] = useState(null);
   const timerRef = useRef(null);
   const lastSavedRef = useRef({ title: null, body: null });
 
@@ -95,14 +96,17 @@ export function useAutosave(noteId, onSave, delay = 800) {
 
     timerRef.current = setTimeout(async () => {
       setSaveStatus('saving');
+      setSaveError(null);
       try {
         await onSave(noteId, data);
         lastSavedRef.current = { ...data };
         setSaveStatus('saved');
+        setSaveError(null);
         // Reset to idle after 2s
         setTimeout(() => setSaveStatus('idle'), 2000);
       } catch (err) {
         setSaveStatus('error');
+        setSaveError(err?.message || 'Save failed');
         console.error('[autosave] Failed:', err);
       }
     }, delay);
@@ -118,8 +122,9 @@ export function useAutosave(noteId, onSave, delay = 800) {
   // Reset when noteId changes
   useEffect(() => {
     setSaveStatus('idle');
+    setSaveError(null);
     lastSavedRef.current = { title: null, body: null };
   }, [noteId]);
 
-  return { saveStatus, triggerSave };
+  return { saveStatus, saveError, triggerSave };
 }

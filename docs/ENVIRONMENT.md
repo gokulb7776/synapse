@@ -75,3 +75,20 @@ If non-seeded notes already exist under that UID and you want to preserve them w
 cd server
 npm run seed:demo -- --uid demo-user-synapse --force
 ```
+
+---
+
+## Free-Tier Quotas & Rate Limits
+
+To operate safely within Neo4j Aura Free's 200,000-node limit and Render's free web service resources, the API enforces:
+
+| Limit | Value | Scope / Behavior |
+|---|---|---|
+| Notes per user | **1,000** notes | Includes stub notes; enforced on note creation and import (`400`) |
+| Note body length | **50,000** characters | Enforced via Zod validation and service layer (`400`) |
+| Tags per note | **20** tags | Enforced on note create/update and markdown import (`400`) |
+| Outgoing links per note | **200** `[[links]]` | Enforced on note create/update and markdown import (`400`) |
+| Global node capacity guard | **150,000** Neo4j nodes | Total node count cached for 60 s; above 150,000, note creation and import return `503 { "error": "capacity_reached" }` while reads stay available |
+| Global API rate limit | **300** requests / min / IP | Applied behind `trust proxy = 1` using real client IP (`429`) |
+| Per-user write rate limit | **120** requests / min / user | Applied to write routes (`/notes`, `/import`, `/insights/recompute`, `/account`) (`429`) |
+| Feature rate limits | Import: 5/hr/user; Insights recompute: 1/10s/user; Demo login: 20/min/IP; Health DB: 30/min/IP | All return `429` with readable error messages |

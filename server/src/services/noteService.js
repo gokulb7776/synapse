@@ -4,22 +4,67 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { getSession } from '../config/neo4j.js';
+import {
+  MAX_NOTES_PER_USER,
+  MAX_TAGS_PER_NOTE,
+  MAX_LINKS_PER_NOTE,
+  MAX_BODY_CHARS,
+  checkGlobalCapacity,
+  toCount,
+} from '../config/quotas.js';
 import { parseNote, normalizeTitle, rewriteWikiLinks, extractSnippet } from '../utils/parser.js';
 import { diffLinks, diffTags } from './linkSyncService.js';
 import { scheduleDebouncedRecompute } from './insightsService.js';
+
+function validateNoteContentLimits(body, links, tags) {
+  if (typeof body === 'string' && body.length > MAX_BODY_CHARS) {
+    return {
+      error: `Note body exceeds maximum of ${MAX_BODY_CHARS.toLocaleString()} characters`,
+      status: 400,
+      code: 'QUOTA_BODY_EXCEEDED',
+    };
+  }
+  if (tags.length > MAX_TAGS_PER_NOTE) {
+    return {
+      error: `Note exceeds maximum of ${MAX_TAGS_PER_NOTE} tags per note`,
+      status: 400,
+      code: 'QUOTA_TAGS_EXCEEDED',
+    };
+  }
+  if (links.length > MAX_LINKS_PER_NOTE) {
+    return {
+      error: `Note exceeds maximum of ${MAX_LINKS_PER_NOTE} outgoing links per note`,
+      status: 400,
+      code: 'QUOTA_LINKS_EXCEEDED',
+    };
+  }
+  return null;
+}
 
 /**
  * Create a new note. If a stub with the same normalized title exists, promote it.
  * In ONE transaction: upsert note, diff links, add/remove LINKS_TO, sync tags.
  */
 export async function createNote(userId, { title, body, seeded = false }) {
+  const safeBody = body || '';
+  const { links, tags, linkTitles } = parseNote(safeBody);
+
+  const limitViolation = validateNoteContentLimits(safeBody, links, tags);
+  if (limitViolation) {
+    return limitViolation;
+  }
+
+  const capacity = await checkGlobalCapacity();
+  if (capacity.exceeded) {
+    return { error: 'capacity_reached', status: 503 };
+  }
+
   const session = getSession('WRITE');
   const tx = session.beginTransaction();
 
   try {
     const noteId = uuidv4();
     const titleNorm = normalizeTitle(title);
-    const { links, tags, linkTitles } = parseNote(body || '');
     const now = new Date().toISOString();
     const isSeeded = Boolean(seeded);
 
@@ -30,17 +75,9 @@ export async function createNote(userId, { title, body, seeded = false }) {
       { userId, titleNorm }
     );
 
-    let actualId = noteId;
-    if (stubResult.records.length > 0) {
-      // Promote the stub
-      actualId = stubResult.records[0].get('id');
-      await tx.run(
-        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $id})
-         SET n.title = $title, n.titleNorm = $titleNorm, n.body = $body,
-             n.isStub = false, n.seeded = $isSeeded, n.updatedAt = datetime($now)`,
-        { userId, id: actualId, title, titleNorm, body: body || '', isSeeded, now }
-      );
-    } else {
+    const isPromotingStub = stubResult.records.length > 0;
+
+    if (!isPromotingStub) {
       // Check uniqueness: no other note with same titleNorm for this user
       const dupCheck = await tx.run(
         `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {titleNorm: $titleNorm})
@@ -49,10 +86,42 @@ export async function createNote(userId, { title, body, seeded = false }) {
       );
       if (dupCheck.records.length > 0) {
         await tx.rollback();
-        await session.close();
         return { error: 'A note with this title already exists', status: 409 };
       }
+    }
 
+    // Enforce per-user note quota (including stubs and any new stubs this note creates)
+    const countRes = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+       RETURN count(n) AS totalCount,
+              [x IN collect(n.titleNorm) WHERE x IN $links] AS existingLinkTargets`,
+      { userId, links }
+    );
+    const currentTotal = toCount(countRes.records[0]?.get('totalCount'));
+    const existingTargets = new Set(countRes.records[0]?.get('existingLinkTargets') || []);
+    const selfCreatedStubs = links.filter((l) => l !== titleNorm && !existingTargets.has(l)).length;
+    const netAdded = (isPromotingStub ? 0 : 1) + selfCreatedStubs;
+
+    if (currentTotal + netAdded > MAX_NOTES_PER_USER) {
+      await tx.rollback();
+      return {
+        error: `Account limit reached: maximum ${MAX_NOTES_PER_USER.toLocaleString()} notes (including stubs) per user`,
+        status: 403,
+        code: 'QUOTA_NOTES_EXCEEDED',
+      };
+    }
+
+    let actualId = noteId;
+    if (isPromotingStub) {
+      // Promote the stub
+      actualId = stubResult.records[0].get('id');
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $id})
+         SET n.title = $title, n.titleNorm = $titleNorm, n.body = $body,
+             n.isStub = false, n.seeded = $isSeeded, n.updatedAt = datetime($now)`,
+        { userId, id: actualId, title, titleNorm, body: safeBody, isSeeded, now }
+      );
+    } else {
       // Create the note and OWNS relationship (ensuring user node exists)
       await tx.run(
         `MERGE (u:User {id: $userId})
@@ -63,7 +132,7 @@ export async function createNote(userId, { title, body, seeded = false }) {
            createdAt: datetime($now), updatedAt: datetime($now)
          })
          CREATE (u)-[:OWNS]->(n)`,
-        { userId, id: actualId, title, titleNorm, body: body || '', isSeeded, now }
+        { userId, id: actualId, title, titleNorm, body: safeBody, isSeeded, now }
       );
     }
 
@@ -82,7 +151,7 @@ export async function createNote(userId, { title, body, seeded = false }) {
         id: actualId,
         title,
         titleNorm,
-        body: body || '',
+        body: safeBody,
         isStub: false,
         seeded: isSeeded,
         createdAt: now,
@@ -202,6 +271,36 @@ export async function updateNote(userId, noteId, updates) {
     const newTitleNorm = normalizeTitle(newTitle);
     const now = new Date().toISOString();
 
+    // Parse and validate per-note body/tag/link limits before applying mutations
+    const { links: newLinks, tags: newTags, linkTitles } = parseNote(newBody);
+    const limitViolation = validateNoteContentLimits(newBody, newLinks, newTags);
+    if (limitViolation) {
+      await tx.rollback();
+      return limitViolation;
+    }
+
+    // Check per-user 1,000-note cap if new stub targets would be created
+    const addedLinkTargets = newLinks.filter((l) => !oldLinks.includes(l) && l !== newTitleNorm);
+    if (addedLinkTargets.length > 0) {
+      const capRes = await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+         RETURN count(n) AS totalCount,
+                [x IN collect(n.titleNorm) WHERE x IN $addedLinkTargets] AS existingTargets`,
+        { userId, addedLinkTargets }
+      );
+      const currentTotal = toCount(capRes.records[0]?.get('totalCount'));
+      const existingSet = new Set(capRes.records[0]?.get('existingTargets') || []);
+      const newStubs = addedLinkTargets.filter((l) => !existingSet.has(l)).length;
+      if (currentTotal + newStubs > MAX_NOTES_PER_USER) {
+        await tx.rollback();
+        return {
+          error: `Account limit reached: maximum ${MAX_NOTES_PER_USER.toLocaleString()} notes (including stubs) per user`,
+          status: 403,
+          code: 'QUOTA_NOTES_EXCEEDED',
+        };
+      }
+    }
+
     // If title changed, check for uniqueness and cascade rename to backlinking notes
     if (newTitleNorm !== oldNote.titleNorm) {
       const dupCheck = await tx.run(
@@ -212,7 +311,6 @@ export async function updateNote(userId, noteId, updates) {
       );
       if (dupCheck.records.length > 0) {
         await tx.rollback();
-        await session.close();
         return { error: 'A note with this title already exists', status: 409 };
       }
 
@@ -244,9 +342,6 @@ export async function updateNote(userId, noteId, updates) {
            n.body = $body, n.updatedAt = datetime($now)`,
       { userId, noteId, title: newTitle, titleNorm: newTitleNorm, body: newBody, now }
     );
-
-    // Parse new body for links and tags
-    const { links: newLinks, tags: newTags, linkTitles } = parseNote(newBody);
 
     // Sync links (diff and update)
     await syncLinks(tx, userId, noteId, oldLinks, newLinks, Boolean(oldNote.seeded), linkTitles);

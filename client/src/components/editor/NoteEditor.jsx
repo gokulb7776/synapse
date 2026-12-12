@@ -23,7 +23,7 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
     if (onSave) await onSave(id, data);
   }, [onSave]);
 
-  const { saveStatus, triggerSave } = useAutosave(note?.id, handleSave);
+  const { saveStatus, saveError, triggerSave } = useAutosave(note?.id, handleSave);
 
   // Reset editor when note changes
   useEffect(() => {
@@ -160,6 +160,12 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
           )}
         </div>
       </div>
+
+      {saveStatus === 'error' && saveError && (
+        <div className="editor-error-banner" role="alert">
+          {saveError}
+        </div>
+      )}
 
       <div className="editor-split">
         <div className="editor-pane">

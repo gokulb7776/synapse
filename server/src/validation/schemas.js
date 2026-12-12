@@ -2,6 +2,7 @@
  * Zod validation schemas for API request payloads.
  */
 import { z } from 'zod';
+import { MAX_BODY_CHARS } from '../config/quotas.js';
 
 export const createNoteSchema = z.object({
   title: z
@@ -9,7 +10,10 @@ export const createNoteSchema = z.object({
     .min(1, 'Title is required')
     .max(500, 'Title must be under 500 characters')
     .trim(),
-  body: z.string().default(''),
+  body: z
+    .string()
+    .max(MAX_BODY_CHARS, `Note body must be at most ${MAX_BODY_CHARS.toLocaleString()} characters`)
+    .default(''),
 });
 
 export const updateNoteSchema = z.object({
@@ -19,7 +23,10 @@ export const updateNoteSchema = z.object({
     .max(500, 'Title must be under 500 characters')
     .trim()
     .optional(),
-  body: z.string().optional(),
+  body: z
+    .string()
+    .max(MAX_BODY_CHARS, `Note body must be at most ${MAX_BODY_CHARS.toLocaleString()} characters`)
+    .optional(),
 });
 
 export const graphQuerySchema = z.object({

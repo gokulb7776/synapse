@@ -6,6 +6,14 @@
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { getSession } from '../config/neo4j.js';
+import {
+  MAX_NOTES_PER_USER,
+  MAX_TAGS_PER_NOTE,
+  MAX_LINKS_PER_NOTE,
+  MAX_BODY_CHARS,
+  checkGlobalCapacity,
+  toCount,
+} from '../config/quotas.js';
 import { normalizeTitle, parseNote } from '../utils/parser.js';
 import { scheduleDebouncedRecompute } from './insightsService.js';
 
@@ -122,14 +130,41 @@ export function parseMarkdownFile(originalName, buffer) {
  * @returns {Promise<{ created: number, skipped: Array<{ filename: string, title: string, reason: string }>, stubsCreated: number, errors: Array<string> }>}
  */
 export async function importNotes(userId, files) {
+  const capacity = await checkGlobalCapacity();
+  if (capacity.exceeded) {
+    return { error: 'capacity_reached', status: 503 };
+  }
+
   const skipped = [];
   const errors = [];
   const parsedFiles = [];
 
-  // Parse each uploaded file
+  // Parse each uploaded file and check per-note size/tag/link quotas
   for (const file of files) {
     try {
       const parsed = parseMarkdownFile(file.originalname, file.buffer);
+      if (parsed.body.length > MAX_BODY_CHARS) {
+        errors.push({
+          filename: parsed.filename,
+          error: `Note body exceeds maximum of ${MAX_BODY_CHARS.toLocaleString()} characters`,
+        });
+        continue;
+      }
+      const { links, tags } = parseNote(parsed.body);
+      if (tags.length > MAX_TAGS_PER_NOTE) {
+        errors.push({
+          filename: parsed.filename,
+          error: `Note exceeds maximum of ${MAX_TAGS_PER_NOTE} tags per note`,
+        });
+        continue;
+      }
+      if (links.length > MAX_LINKS_PER_NOTE) {
+        errors.push({
+          filename: parsed.filename,
+          error: `Note exceeds maximum of ${MAX_LINKS_PER_NOTE} outgoing links per note`,
+        });
+        continue;
+      }
       parsedFiles.push(parsed);
     } catch (err) {
       errors.push({ filename: path.basename(file.originalname), error: err.message });
@@ -219,6 +254,35 @@ export async function importNotes(userId, files) {
           body: item.body || '',
         });
       }
+    }
+
+    // Enforce per-user 1,000-note quota (counting existing notes/stubs + new notes + new stubs)
+    const userNoteRes = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+       RETURN count(n) AS existingTotal, collect(n.titleNorm) AS existingNorms`,
+      { userId }
+    );
+    const existingTotal = toCount(userNoteRes.records[0]?.get('existingTotal'));
+    const knownTitleNorms = new Set(userNoteRes.records[0]?.get('existingNorms') || []);
+    for (const item of toCreate) {
+      knownTitleNorms.add(item.titleNorm);
+    }
+    const newStubNorms = new Set();
+    for (const note of [...toCreate, ...toPromote]) {
+      const { links } = parseNote(note.body);
+      for (const linkNorm of links) {
+        if (!knownTitleNorms.has(linkNorm)) {
+          newStubNorms.add(linkNorm);
+        }
+      }
+    }
+    if (existingTotal + toCreate.length + newStubNorms.size > MAX_NOTES_PER_USER) {
+      await tx.rollback();
+      return {
+        error: `Account limit reached: maximum ${MAX_NOTES_PER_USER.toLocaleString()} notes (including stubs) per user`,
+        status: 403,
+        code: 'QUOTA_NOTES_EXCEEDED',
+      };
     }
 
     // ─── Pass 1: Create all new notes & promote existing stubs ───────────

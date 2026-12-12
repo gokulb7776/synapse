@@ -131,6 +131,11 @@ Cytoscape.js slows past ~1,000 nodes. The server enforces:
 - **Manual recompute rate limit**: `POST /insights/recompute` enforces a 10-second per-user cooldown.
 - **In-memory state**: Note that both the recompute debounce timers and the rate limit records are kept in memory and are lost on server restart.
 
+### Quotas & Rate Limits (Aura Free & Render Free)
+- **Per-user quotas**: Up to **1,000 notes** per user (including stub notes), **50,000 characters** per note body, **20 `#tags`** per note, and **200 `[[links]]`** per note.
+- **Global database capacity guard**: Total Neo4j nodes across all users are checked (60 s TTL cache). Above **150,000 nodes**, note creation and imports return `503 { error: "capacity_reached" }` while reads remain active.
+- **API rate limits**: **300 requests/min per IP** globally (behind `trust proxy = 1`) and **120 write requests/min per user**, plus per-feature limits (5 imports/hour/user, 1 insights recompute/10 s/user, 20 demo logins/min/IP, 30 `/health/db` checks/min/IP). See [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) for the full table.
+
 ## Deploy
 
 For the complete table of every server and client variable (plus which variables are refused in production), see [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).

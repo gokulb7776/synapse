@@ -9,7 +9,7 @@ import { terminateActiveWorkers } from './services/insightsService.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import { globalIpRateLimiter } from './middleware/rateLimiters.js';
 import { verifyConnection, closeDriver } from './config/neo4j.js';
 import authRouter from './routes/auth.js';
 import notesRouter from './routes/notes.js';
@@ -41,14 +41,8 @@ app.use(cors(createCorsOptions()));
 
 app.use(express.json({ limit: '1mb' }));
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use(limiter);
+// Global per-IP rate limiting (300 requests/min/IP behind 1-hop Render proxy)
+app.use(globalIpRateLimiter);
 
 // ─── Routes ──────────────────────────────────────────────────────
 

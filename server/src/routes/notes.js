@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { createNoteSchema, updateNoteSchema, validate } from '../validation/schemas.js';
 import * as noteService from '../services/noteService.js';
 import { preventDemoWrite } from '../middleware/readOnlyGuard.js';
+import { userWriteRateLimiter } from '../middleware/rateLimiters.js';
 
 const router = Router();
 
@@ -16,11 +17,14 @@ router.use(requireAuth);
 /**
  * POST /notes — Create a new note.
  */
-router.post('/', preventDemoWrite, validate(createNoteSchema, 'body'), async (req, res, next) => {
+router.post('/', preventDemoWrite, userWriteRateLimiter, validate(createNoteSchema, 'body'), async (req, res, next) => {
   try {
     const result = await noteService.createNote(req.user.id, req.validated);
     if (result.error) {
-      return res.status(result.status).json({ error: result.error });
+      return res.status(result.status).json({
+        error: result.error,
+        ...(result.code ? { code: result.code } : {}),
+      });
     }
     res.status(201).json(result.note);
   } catch (err) {
@@ -63,11 +67,14 @@ router.get('/:id', async (req, res, next) => {
 /**
  * PUT /notes/:id — Update a note.
  */
-router.put('/:id', preventDemoWrite, validate(updateNoteSchema, 'body'), async (req, res, next) => {
+router.put('/:id', preventDemoWrite, userWriteRateLimiter, validate(updateNoteSchema, 'body'), async (req, res, next) => {
   try {
     const result = await noteService.updateNote(req.user.id, req.params.id, req.validated);
     if (result.error) {
-      return res.status(result.status).json({ error: result.error });
+      return res.status(result.status).json({
+        error: result.error,
+        ...(result.code ? { code: result.code } : {}),
+      });
     }
     res.json(result.note);
   } catch (err) {
@@ -78,7 +85,7 @@ router.put('/:id', preventDemoWrite, validate(updateNoteSchema, 'body'), async (
 /**
  * DELETE /notes/:id — Delete a note.
  */
-router.delete('/:id', preventDemoWrite, async (req, res, next) => {
+router.delete('/:id', preventDemoWrite, userWriteRateLimiter, async (req, res, next) => {
   try {
     const result = await noteService.deleteNote(req.user.id, req.params.id);
     if (result.error) {
