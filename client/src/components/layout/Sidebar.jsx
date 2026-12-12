@@ -15,7 +15,7 @@ export default function Sidebar({ isOpen, currentPath }) {
   ];
 
   return (
-    <aside className={`sidebar ${isOpen ? 'sidebar--open' : 'sidebar--closed'}`}>
+    <aside className={`sidebar ${isOpen ? 'sidebar--open' : 'sidebar--closed'}`} aria-label="Workspace navigation">
       <div className="sidebar-logo">
         <Link to="/app" className="sidebar-logo-link" aria-label={BRAND.name}>
           <LogoMark size={22} />

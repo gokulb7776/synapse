@@ -689,6 +689,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
 
   return (
     <div className="graph-page">
+      <h1 className="sr-only">Knowledge graph</h1>
       {/* Top Filter and Controls Toolbar */}
       <div className="graph-toolbar">
         <div className="graph-toolbar-group">
@@ -1113,7 +1114,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
             className="graph-cypher-badge"
             onClick={() => setCypherInspectorOpen(true)}
             title="Click to view full Cypher query"
-            aria-label="Open Cypher query inspector"
+            aria-label={`Cypher: ${graphData.nodes.length} nodes · ${graphData.edges.length} edges, open query inspector`}
           >
             <span className="graph-cypher-dot" />
             <span>Cypher: {graphData.nodes.length} nodes · {graphData.edges.length} edges</span>

@@ -166,7 +166,7 @@
 }
 
 .shortcuts-done-btn {
-  background: var(--brand-accent, #3b82f6);
+  background: #1d4ed8;
   border: 1px solid transparent;
   color: #ffffff;
   padding: 0.45rem 1rem;
@@ -178,5 +178,5 @@
 }
 
 .shortcuts-done-btn:hover {
-  background: #2563eb;
+  background: #1e40af;
 }

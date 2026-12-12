@@ -53,15 +53,24 @@
 
 .note-item {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   width: 100%;
-  text-align: left;
-  padding: 10px 12px;
   border-radius: var(--radius-md);
   margin-bottom: 2px;
   position: relative;
-  cursor: pointer;
   transition: background var(--duration-fast);
+}
+
+.note-item-select {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+  padding: 10px 32px 10px 12px;
+  background: transparent;
+  cursor: pointer;
 }
 
 .dashboard-action-error {
@@ -126,8 +135,8 @@
 
 .note-item-tags {
   font-size: 11px;
-  color: var(--accent);
-  opacity: 0.7;
+  color: #9bb8ff;
+  opacity: 1;
 }
 
 .stub-indicator {
@@ -154,7 +163,8 @@
   transition: all var(--duration-fast);
 }
 
-.note-item:hover .note-item-delete {
+.note-item:hover .note-item-delete,
+.note-item-delete:focus-visible {
   opacity: 1;
 }
 

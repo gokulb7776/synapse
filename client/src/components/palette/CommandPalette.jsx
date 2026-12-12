@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { searchApi, insightsApi } from '../../services/api.js';
 import { subscribeSessionReset } from '../../services/sessionManager.js';
 import { SafeSnippet } from '../../utils/sanitize.jsx';
+import { useModalA11y } from '../../hooks/useModalA11y.js';
 import './palette.css';
 
 /**
@@ -17,13 +18,19 @@ export default function CommandPalette({ isOpen, onClose }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const inputRef = useRef(null);
+  const modalRef = useRef(null);
   const listRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
 
   const isOnGraph = location.pathname.startsWith('/app/graph');
 
-  const prevFocusRef = useRef(null);
+  useModalA11y({
+    isOpen,
+    containerRef: modalRef,
+    initialFocusRef: inputRef,
+    onClose,
+  });
 
   useEffect(() => {
     return subscribeSessionReset(() => {
@@ -35,18 +42,12 @@ export default function CommandPalette({ isOpen, onClose }) {
     });
   }, [isOpen, onClose]);
 
-  // Focus input when opened, restore focus to previous element when closed
   useEffect(() => {
     if (isOpen) {
-      prevFocusRef.current = document.activeElement;
       setQuery('');
       setSearchResults([]);
       setFeedback(null);
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else if (prevFocusRef.current && typeof prevFocusRef.current.focus === 'function') {
-      prevFocusRef.current.focus();
-      prevFocusRef.current = null;
     }
   }, [isOpen]);
 
@@ -211,9 +212,9 @@ export default function CommandPalette({ isOpen, onClose }) {
 
   return (
     <div className="palette-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Command palette">
-      <div className="palette-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="palette-modal" ref={modalRef} onClick={(e) => e.stopPropagation()}>
         <div className="palette-search-wrapper">
-          <svg className="palette-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg className="palette-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
           <input
@@ -226,7 +227,14 @@ export default function CommandPalette({ isOpen, onClose }) {
             placeholder="Type a command or search notes..."
             aria-label="Command palette input"
           />
-          <kbd className="palette-esc-badge" onClick={onClose}>esc</kbd>
+          <button
+            type="button"
+            className="palette-esc-badge"
+            onClick={onClose}
+            aria-label="esc — close command palette"
+          >
+            esc
+          </button>
         </div>
 
         {feedback && (

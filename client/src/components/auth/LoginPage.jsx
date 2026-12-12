@@ -49,7 +49,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <div className="auth-card">
         <div className="auth-logo">
           <LogoMark size={28} />
@@ -122,6 +122,6 @@ export default function LoginPage() {
           {BRAND.auth.switchToSignupPrompt} <Link to="/signup">{BRAND.auth.switchToSignupLink}</Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

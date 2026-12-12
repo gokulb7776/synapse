@@ -5,7 +5,7 @@ import './notfound.css';
 
 export default function NotFoundPage() {
   return (
-    <div className="notfound-wrapper">
+    <main className="notfound-wrapper">
       <div className="notfound-container">
         <div className="notfound-logo">
           <LogoMark size={32} />
@@ -26,6 +26,6 @@ export default function NotFoundPage() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

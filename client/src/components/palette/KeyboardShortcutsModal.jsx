@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { useModalA11y } from '../../hooks/useModalA11y.js';
 import './shortcuts.css';
 
 const SHORTCUTS = [
@@ -30,17 +31,14 @@ const SHORTCUTS = [
 
 export default function KeyboardShortcutsModal({ isOpen, onClose }) {
   const modalRef = useRef(null);
+  const closeBtnRef = useRef(null);
 
-  useEffect(() => {
-    function handleKeyDown(e) {
-      if (!isOpen) return;
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useModalA11y({
+    isOpen,
+    containerRef: modalRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
 
   if (!isOpen) return null;
 
@@ -63,6 +61,8 @@ export default function KeyboardShortcutsModal({ isOpen, onClose }) {
             <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
           </div>
           <button
+            ref={closeBtnRef}
+            type="button"
             className="shortcuts-close-btn"
             onClick={onClose}
             aria-label="Close shortcuts dialog"

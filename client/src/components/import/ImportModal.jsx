@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { importApi } from '../../services/api.js';
+import { useModalA11y } from '../../hooks/useModalA11y.js';
 import './import.css';
 
 /**
@@ -19,20 +20,16 @@ export default function ImportModal({ isOpen, onClose, onImportSuccess }) {
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
   const modalRef = useRef(null);
+  const dropzoneRef = useRef(null);
 
-  // Close on Escape
-  useEffect(() => {
-    function handleKeyDown(e) {
-      if (!isOpen) return;
-      if (e.key === 'Escape' && !uploading) {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, uploading, onClose]);
+  useModalA11y({
+    isOpen,
+    containerRef: modalRef,
+    initialFocusRef: dropzoneRef,
+    onClose,
+    allowEscape: !uploading,
+  });
 
-  // Focus trap / initial focus
   useEffect(() => {
     if (isOpen) {
       setReport(null);
@@ -178,10 +175,12 @@ export default function ImportModal({ isOpen, onClose, onImportSuccess }) {
           {!report ? (
             <>
               <div
+                ref={dropzoneRef}
                 className={`import-dropzone ${dragOver ? 'import-dropzone--active' : ''} ${uploading ? 'import-dropzone--disabled' : ''}`}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
+                onClick={() => !uploading && fileInputRef.current?.click()}
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -190,9 +189,8 @@ export default function ImportModal({ isOpen, onClose, onImportSuccess }) {
                   }
                 }}
                 role="button"
-                aria-label="Drag and drop markdown files here, or press Enter to browse files"
               >
-                <div className="import-dropzone-icon">
+                <div className="import-dropzone-icon" aria-hidden="true">
                   <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                     <polyline points="17 8 12 3 7 8"/>
@@ -200,47 +198,47 @@ export default function ImportModal({ isOpen, onClose, onImportSuccess }) {
                   </svg>
                 </div>
                 <div className="import-dropzone-text">
-                  <span className="import-dropzone-prompt">Drag & drop <code>.md</code> files here</span>
+                  <span id="import-dropzone-prompt" className="import-dropzone-prompt">Drag &amp; drop <code>.md</code> files here</span>
                   <span className="import-dropzone-sub">Accepts up to 200 markdown files (max 1 MB each, 10 MB total)</span>
                 </div>
-
-                <div className="import-pickers">
-                  <button
-                    type="button"
-                    className="import-btn-browse"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
-                  >
-                    Select Files
-                  </button>
-                  <button
-                    type="button"
-                    className="import-btn-browse import-btn-folder"
-                    onClick={() => folderInputRef.current?.click()}
-                    disabled={uploading}
-                  >
-                    Select Folder
-                  </button>
-                </div>
-
-                {/* Hidden file inputs */}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept=".md"
-                  className="import-hidden-input"
-                  onChange={handleFileChange}
-                />
-                <input
-                  ref={folderInputRef}
-                  type="file"
-                  webkitdirectory=""
-                  directory=""
-                  className="import-hidden-input"
-                  onChange={handleFolderChange}
-                />
               </div>
+
+              <div className="import-pickers">
+                <button
+                  type="button"
+                  className="import-btn-browse"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                >
+                  Select Files
+                </button>
+                <button
+                  type="button"
+                  className="import-btn-browse import-btn-folder"
+                  onClick={() => folderInputRef.current?.click()}
+                  disabled={uploading}
+                >
+                  Select Folder
+                </button>
+              </div>
+
+              {/* Hidden file inputs */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".md"
+                className="import-hidden-input"
+                onChange={handleFileChange}
+              />
+              <input
+                ref={folderInputRef}
+                type="file"
+                webkitdirectory=""
+                directory=""
+                className="import-hidden-input"
+                onChange={handleFolderChange}
+              />
 
               {selectedFiles.length > 0 && !uploading && (
                 <div className="import-selection-summary">

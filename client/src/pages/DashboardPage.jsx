@@ -162,6 +162,7 @@ export default function DashboardPage() {
 
   return (
     <div className={`dashboard ${noteId ? 'dashboard--note-selected' : 'dashboard--no-note'}`}>
+      <h1 className="sr-only">Notes workspace</h1>
       <div className="notes-list">
         <div className="notes-list-header">
           <h2>Notes</h2>
@@ -233,35 +234,30 @@ export default function DashboardPage() {
             {notes.map(note => (
               <div
                 key={note.id}
-                role="button"
-                tabIndex={0}
                 className={`note-item ${noteId === note.id ? 'note-item--active' : ''} ${note.isStub ? 'note-item--stub' : ''}`}
-                onClick={() => {
-                  if (noteId !== note.id && !confirmLeaveIfUnsaved()) return;
-                  navigate(`/app/note/${note.id}`);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
+              >
+                <button
+                  type="button"
+                  className="note-item-select"
+                  onClick={() => {
                     if (noteId !== note.id && !confirmLeaveIfUnsaved()) return;
                     navigate(`/app/note/${note.id}`);
-                  }
-                }}
-              >
-                <span className="note-item-title" dir="auto">{note.title || 'Untitled'}</span>
-                <div className="note-item-meta">
-                  {note.tags?.length > 0 && (
-                    <span className="note-item-tags">
-                      {note.tags.slice(0, 3).map(t => `#${t}`).join(' ')}
-                    </span>
-                  )}
-                  {note.isStub && <span className="stub-indicator">stub</span>}
-                </div>
+                  }}
+                >
+                  <span className="note-item-title" dir="auto">{note.title || 'Untitled'}</span>
+                  <div className="note-item-meta">
+                    {note.tags?.length > 0 && (
+                      <span className="note-item-tags">
+                        {note.tags.slice(0, 3).map(t => `#${t}`).join(' ')}
+                      </span>
+                    )}
+                    {note.isStub && <span className="stub-indicator">stub</span>}
+                  </div>
+                </button>
                 <button
                   type="button"
                   className="note-item-delete"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => {
                     if (confirm(BRAND.app.deleteNoteConfirm)) handleDeleteNote(note.id);
                   }}
                   aria-label={`Delete ${note.title}`}

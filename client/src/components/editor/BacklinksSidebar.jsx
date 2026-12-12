@@ -54,8 +54,14 @@ export default function BacklinksSidebar({ noteId, onNavigate }) {
   }, [error, loadBacklinks]);
 
   return (
-    <aside className={`backlinks-sidebar ${isCollapsed ? 'backlinks-sidebar--collapsed' : ''}`}>
-      <div className="backlinks-header" onClick={() => setIsCollapsed(prev => !prev)}>
+    <aside className={`backlinks-sidebar ${isCollapsed ? 'backlinks-sidebar--collapsed' : ''}`} aria-label="Note backlinks">
+      <button
+        type="button"
+        className="backlinks-header"
+        onClick={() => setIsCollapsed(prev => !prev)}
+        aria-expanded={!isCollapsed}
+        style={{ width: '100%', textAlign: 'left' }}
+      >
         <div className="backlinks-title-row">
           <svg
             className={`backlinks-chevron ${isCollapsed ? 'backlinks-chevron--collapsed' : ''}`}
@@ -66,13 +72,14 @@ export default function BacklinksSidebar({ noteId, onNavigate }) {
             stroke="currentColor"
             strokeWidth="2.5"
             strokeLinecap="round"
+            aria-hidden="true"
           >
             <polyline points="6 9 12 15 18 9"/>
           </svg>
           <span className="backlinks-title">Backlinks</span>
           <span className="backlinks-count">{backlinks.length}</span>
         </div>
-      </div>
+      </button>
 
       {!isCollapsed && (
         <div className="backlinks-content">

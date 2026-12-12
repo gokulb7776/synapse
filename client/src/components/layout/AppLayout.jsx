@@ -74,9 +74,9 @@ export default function AppLayout() {
           onDemoSignup={handleDemoCreateOwnGraph}
           sidebarOpen={sidebarOpen}
         />
-        <div className="app-content">
+        <main className="app-content">
           <Outlet key={uidKey} />
-        </div>
+        </main>
       </div>
       <CommandPalette key={`pal-${uidKey}`} isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <KeyboardShortcutsModal key={`keys-${uidKey}`} isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
