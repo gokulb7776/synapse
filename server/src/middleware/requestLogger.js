@@ -16,6 +16,10 @@ export function resolveRoutePattern(req) {
     const sub = req.route.path === '/' && base ? '' : String(req.route.path);
     return `${base}${sub}` || '/';
   }
+  if (req.baseUrl) {
+    const sub = req.path === '/' ? '' : (req.path || '');
+    return `${req.baseUrl}${sub}` || '/';
+  }
   const rawPath = req.path || (req.originalUrl ? req.originalUrl.split('?')[0] : '/');
   return rawPath || '/';
 }
