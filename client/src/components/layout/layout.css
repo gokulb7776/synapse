@@ -157,10 +157,6 @@
     grid-template-columns: 1fr;
   }
 
-  .sidebar {
-    display: none;
-  }
-
   .app-layout.sidebar-collapsed {
     grid-template-columns: 1fr;
   }
@@ -220,17 +216,23 @@
     z-index: 90;
   }
   .sidebar {
+    display: flex;
     position: fixed;
     top: 0;
     bottom: 0;
     left: 0;
     z-index: 100;
     width: 240px;
+    visibility: hidden;
+    pointer-events: none;
     transform: translateX(-100%);
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.25s;
   }
   .sidebar.sidebar--open {
+    visibility: visible;
+    pointer-events: auto;
     transform: translateX(0);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
     box-shadow: 8px 0 32px rgba(0, 0, 0, 0.8);
   }
 }

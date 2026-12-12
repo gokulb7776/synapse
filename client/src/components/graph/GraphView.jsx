@@ -532,7 +532,6 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       style: GRAPH_STYLES,
       boxSelectionEnabled: false,
       autoungrabify: false,
-      wheelSensitivity: 0.25,
       minZoom: 0.15,
       maxZoom: 3.5,
     });

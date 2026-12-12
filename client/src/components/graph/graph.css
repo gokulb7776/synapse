@@ -816,12 +816,25 @@
 
 @media (max-width: 768px) {
   .graph-toolbar {
-    padding: 10px 14px;
-    gap: 10px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .graph-toolbar-group {
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
   }
 
   .graph-view-controls {
     margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .graph-btn {
+    padding: 4px 8px;
+    font-size: 12px;
+    min-width: 28px;
   }
 
   .graph-node-tooltip {

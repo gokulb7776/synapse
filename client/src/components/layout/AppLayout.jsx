@@ -12,12 +12,21 @@ import './layout.css';
  * Main app layout with sidebar and top bar.
  */
 export default function AppLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => (
+    typeof window !== 'undefined' ? window.innerWidth > 768 : true
+  ));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Close mobile drawer automatically on route change at narrow viewports
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarOpen(false);
+    }
+  }, [location.pathname]);
 
   // Global Ctrl/Cmd+K shortcut to toggle Command Palette
   useEffect(() => {
