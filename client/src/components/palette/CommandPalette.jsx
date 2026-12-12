@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { searchApi, insightsApi } from '../../services/api.js';
+import { subscribeSessionReset } from '../../services/sessionManager.js';
 import './palette.css';
 
 /**
@@ -22,6 +23,16 @@ export default function CommandPalette({ isOpen, onClose }) {
   const isOnGraph = location.pathname.startsWith('/app/graph');
 
   const prevFocusRef = useRef(null);
+
+  useEffect(() => {
+    return subscribeSessionReset(() => {
+      setQuery('');
+      setSearchResults([]);
+      setFeedback(null);
+      setSelectedIndex(0);
+      if (isOpen) onClose();
+    });
+  }, [isOpen, onClose]);
 
   // Focus input when opened, restore focus to previous element when closed
   useEffect(() => {

@@ -2,8 +2,9 @@
  * Auth context and hook.
  * Provides authentication state and methods throughout the app.
  */
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { API_URL } from '../config/apiBase.js';
+import { resetSessionState, setSessionLogoutHandler } from '../services/sessionManager.js';
 import {
   auth,
   loginWithEmail,
@@ -43,6 +44,30 @@ export function AuthProvider({ children }) {
   });
   const [loading, setLoading] = useState(() => !isDevBypass);
   const [error, setError] = useState(null);
+  const prevUidRef = useRef(user?.uid || null);
+
+  useEffect(() => {
+    setSessionLogoutHandler(() => firebaseLogout().catch(() => {}));
+  }, []);
+
+  // Whenever signed-in UID changes or clears, wipe all in-memory/persisted client state
+  useEffect(() => {
+    const nextUid = user?.uid || null;
+    const prevUid = prevUidRef.current;
+    if (prevUid !== null && prevUid !== nextUid) {
+      resetSessionState();
+      // If switched directly to a different user, persist only the new user's flags cleanly
+      if (nextUid) {
+        try {
+          localStorage.setItem('synapse_auth_active', 'true');
+          if (user?.isDemo || nextUid === 'demo-user-synapse') {
+            localStorage.setItem('synapse_demo_active', 'true');
+          }
+        } catch {}
+      }
+    }
+    prevUidRef.current = nextUid;
+  }, [user?.uid, user?.isDemo]);
 
   useEffect(() => {
     if (isDevBypass) {
@@ -129,15 +154,14 @@ export function AuthProvider({ children }) {
   }, [isDevBypass]);
 
   const logout = useCallback(async () => {
+    resetSessionState();
+    setUser(null);
+    setError(null);
     if (isDevBypass) {
-      setUser(null);
       return;
     }
-    await firebaseLogout();
-    try {
-      localStorage.removeItem('synapse_demo_active');
-      localStorage.removeItem('synapse_auth_active');
-    } catch {}
+    await firebaseLogout().catch(() => {});
+    resetSessionState();
   }, [isDevBypass]);
 
   const value = {

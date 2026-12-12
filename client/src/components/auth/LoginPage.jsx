@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { BRAND } from '../../brand.js';
 import { LogoMark } from '../brand/Logo.jsx';
@@ -9,8 +9,19 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [sessionNotice, setSessionNotice] = useState(() =>
+    searchParams.get('reason') === 'expired' ? 'Your session expired. Please log in again.' : null
+  );
   const { login, googleLogin, error, clearError } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (searchParams.get('reason') === 'expired') {
+      setSessionNotice('Your session expired. Please log in again.');
+      navigate('/login', { replace: true });
+    }
+  }, [searchParams, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,10 +57,18 @@ export default function LoginPage() {
         </div>
         <h1>{BRAND.auth.loginTitle}</h1>
 
-        {error && (
+        {(error || sessionNotice) && (
           <div className="auth-error" role="alert">
-            <span>{error}</span>
-            <button onClick={clearError} aria-label="Dismiss error">×</button>
+            <span>{error || sessionNotice}</span>
+            <button
+              onClick={() => {
+                clearError();
+                setSessionNotice(null);
+              }}
+              aria-label="Dismiss error"
+            >
+              ×
+            </button>
           </div>
         )}
 

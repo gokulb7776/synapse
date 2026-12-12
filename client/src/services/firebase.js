@@ -51,14 +51,18 @@ export async function logout() {
 
 /**
  * Get the current user's ID token for API calls.
+ * @param {boolean} [forceRefresh=false] - Force Firebase token refresh
  */
-export async function getIdToken() {
+export async function getIdToken(forceRefresh = false) {
   if (import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true') {
-    return 'dev-bypass-token';
+    const isDemo =
+      (typeof window !== 'undefined' && localStorage.getItem('synapse_demo_active') === 'true') ||
+      import.meta.env.VITE_DEV_BYPASS_UID === 'demo-user-synapse';
+    return isDemo ? 'dev-demo-token' : 'dev-bypass-token';
   }
   const user = auth.currentUser;
   if (!user) return null;
-  return user.getIdToken();
+  return user.getIdToken(forceRefresh);
 }
 
 export { onAuthStateChanged };

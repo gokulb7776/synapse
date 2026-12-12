@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
+import { subscribeSessionReset } from '../services/sessionManager.js';
 
 const GraphContext = createContext({
   activeCypher: '',
@@ -7,6 +8,12 @@ const GraphContext = createContext({
 
 export function GraphProvider({ children }) {
   const [activeCypher, setActiveCypher] = useState('');
+
+  useEffect(() => {
+    return subscribeSessionReset(() => {
+      setActiveCypher('');
+    });
+  }, []);
 
   return (
     <GraphContext.Provider value={{ activeCypher, setActiveCypher }}>

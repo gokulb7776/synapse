@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { notesApi } from '../services/api.js';
+import { subscribeSessionReset } from '../services/sessionManager.js';
 
 /**
  * Custom hook for debounced values.
@@ -30,7 +31,9 @@ export function useNotes() {
       setNotes(data.notes || []);
       setTotal(data.total || 0);
     } catch (err) {
-      setError(err.message);
+      if (!err.isSessionAbort) {
+        setError(err.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -55,6 +58,12 @@ export function useNotes() {
 
   useEffect(() => {
     fetchNotes();
+    return subscribeSessionReset(() => {
+      setNotes([]);
+      setTotal(0);
+      setError(null);
+      setLoading(false);
+    });
   }, [fetchNotes]);
 
   return {

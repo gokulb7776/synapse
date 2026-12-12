@@ -50,8 +50,10 @@ export default function AppLayout() {
     navigate('/signup');
   }, [logout, navigate]);
 
+  const uidKey = user?.uid || 'anon';
+
   return (
-    <div className={`app-layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
+    <div key={uidKey} className={`app-layout ${sidebarOpen ? '' : 'sidebar-collapsed'}`}>
       <ApiWakingUpBanner />
       {sidebarOpen && <div className="sidebar-mobile-backdrop" onClick={toggleSidebar} aria-hidden="true" />}
       <Sidebar isOpen={sidebarOpen} currentPath={location.pathname} />
@@ -64,11 +66,11 @@ export default function AppLayout() {
           sidebarOpen={sidebarOpen}
         />
         <div className="app-content">
-          <Outlet />
+          <Outlet key={uidKey} />
         </div>
       </div>
-      <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      <KeyboardShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <CommandPalette key={`pal-${uidKey}`} isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <KeyboardShortcutsModal key={`keys-${uidKey}`} isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

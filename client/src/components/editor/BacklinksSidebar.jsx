@@ -29,7 +29,7 @@ export default function BacklinksSidebar({ noteId, onNavigate }) {
         }
       })
       .catch(err => {
-        if (isMounted) {
+        if (isMounted && !err.isSessionAbort) {
           console.error('Failed to load backlinks:', err);
           setError('Failed to load backlinks');
         }

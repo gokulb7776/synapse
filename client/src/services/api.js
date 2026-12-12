@@ -1,11 +1,16 @@
 /**
  * API service — handles all HTTP requests to the backend.
- * Attaches Firebase ID token to every request.
- * Includes timeout detection, retry/backoff for 503/timeouts/cold starts,
- * and emits waking-up banner events.
+ * - Attaches Firebase ID token to every request.
+ * - Tracks and aborts in-flight requests on sign-out / UID switch.
+ * - Refreshes Firebase token ONCE on 401 and retries; if still 401, redirects to /login cleanly.
+ * - Retries 503 and timeouts with waking-up banner notifications.
  */
 import { getIdToken } from './firebase.js';
 import { API_URL } from '../config/apiBase.js';
+import {
+  registerRequestController,
+  handleSessionExpiredRedirect,
+} from './sessionManager.js';
 
 export { API_URL };
 
@@ -27,45 +32,98 @@ function emitActive() {
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const { controller, cleanup } = registerRequestController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort('timeout');
+  }, timeoutMs);
+
   try {
     return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (controller.__abortedBySession) {
+      const abortErr = new Error('Request aborted due to session reset');
+      abortErr.name = 'AbortError';
+      abortErr.isSessionAbort = true;
+      throw abortErr;
+    }
+    if (timedOut && err.name !== 'AbortError') {
+      const timeoutErr = new Error('Request timed out');
+      timeoutErr.name = 'AbortError';
+      throw timeoutErr;
+    }
+    throw err;
   } finally {
     clearTimeout(timeoutId);
+    cleanup();
   }
 }
 
-async function request(path, options = {}) {
-  const token = await getIdToken();
+/**
+ * Core HTTP request helper (dependency-injectable for unit tests).
+ */
+export async function executeApiRequest(path, options = {}, deps = {}) {
+  const fetchFn = deps.fetchWithTimeout || fetchWithTimeout;
+  const getTokenFn = deps.getIdToken || getIdToken;
+  const onAuthExpiredFn = deps.onAuthExpired || handleSessionExpiredRedirect;
+  const baseUrl = deps.apiUrl !== undefined ? deps.apiUrl : API_URL;
+
+  let token = await getTokenFn(false);
   if (!token) {
     throw new Error('Not authenticated');
   }
 
-  const config = {
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...options.headers,
-    },
-    ...options,
-  };
-
+  let authRetried = false;
   let lastError;
+
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const config = {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    };
+
     const slowTimer = setTimeout(() => emitWaking(10), SLOW_WARNING_MS);
 
     try {
-      const res = await fetchWithTimeout(`${API_URL}${path}`, config);
+      const res = await fetchFn(`${baseUrl}${path}`, config);
       clearTimeout(slowTimer);
 
+      if (res.status === 401) {
+        if (!authRetried) {
+          authRetried = true;
+          const refreshedToken = await getTokenFn(true).catch(() => null);
+          if (refreshedToken) {
+            token = refreshedToken;
+            // Retry immediately without counting against cold-start retries
+            attempt--;
+            continue;
+          }
+        }
+        await onAuthExpiredFn();
+        const expiredErr = new Error('Session expired. Please log in again.');
+        expiredErr.status = 401;
+        throw expiredErr;
+      }
+
       if (res.status === 503) {
+        const body = await res.json().catch(() => ({}));
         const delaySec = Math.round((RETRY_DELAY * (attempt + 1)) / 1000);
         emitWaking(delaySec);
-        lastError = new Error('Service unavailable — server or database is waking up');
+        const isCapacity = body.error === 'capacity_reached';
+        lastError = new Error(
+          isCapacity
+            ? 'Capacity limit reached on the free tier. Writes are temporarily paused while existing notes remain readable.'
+            : 'Service unavailable — server or database is waking up'
+        );
         lastError.status = 503;
-        lastError.isRetryable = true;
-        if (attempt < MAX_RETRIES) {
+        lastError.code = body.error;
+        lastError.isRetryable = !isCapacity;
+        if (!isCapacity && attempt < MAX_RETRIES) {
           await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));
           continue;
         }
@@ -78,6 +136,7 @@ async function request(path, options = {}) {
         const body = await res.json().catch(() => ({}));
         const err = new Error(body.error || `Request failed: ${res.status}`);
         err.status = res.status;
+        err.code = body.code;
         err.details = body.details;
         throw err;
       }
@@ -86,6 +145,9 @@ async function request(path, options = {}) {
       return res.json();
     } catch (err) {
       clearTimeout(slowTimer);
+      if (err.isSessionAbort) {
+        throw err;
+      }
       const isTimeoutOrNetwork = err.name === 'AbortError' || err.name === 'TypeError';
       if (isTimeoutOrNetwork) {
         err.isRetryable = true;
@@ -101,6 +163,10 @@ async function request(path, options = {}) {
     }
   }
   throw lastError;
+}
+
+function request(path, options = {}) {
+  return executeApiRequest(path, options);
 }
 
 // ─── Notes API ──────────────────────────────────────────────────
@@ -187,6 +253,14 @@ export const insightsApi = {
   },
 };
 
+// ─── Account API ────────────────────────────────────────────────
+
+export const accountApi = {
+  delete() {
+    return request('/account', { method: 'DELETE' });
+  },
+};
+
 // ─── Health API ─────────────────────────────────────────────────
 
 export const healthApi = {
@@ -209,54 +283,75 @@ export const healthApi = {
 
 export const importApi = {
   async upload(formData, onProgress) {
-    const token = await getIdToken();
+    let token = await getIdToken(false);
     if (!token) throw new Error('Not authenticated');
 
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${API_URL}/import`);
-      xhr.timeout = 60000;
-      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    const sendOnce = (bearerToken) =>
+      new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${API_URL}/import`);
+        xhr.timeout = 60000;
+        xhr.setRequestHeader('Authorization', `Bearer ${bearerToken}`);
 
-      if (xhr.upload && onProgress) {
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const percent = Math.round((event.loaded / event.total) * 100);
-            onProgress(percent);
+        if (xhr.upload && onProgress) {
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+              const percent = Math.round((event.loaded / event.total) * 100);
+              onProgress(percent);
+            }
+          };
+        }
+
+        xhr.onload = () => {
+          let json = {};
+          try {
+            json = JSON.parse(xhr.responseText);
+          } catch {}
+          if (xhr.status >= 200 && xhr.status < 300) {
+            emitActive();
+            resolve(json);
+          } else {
+            if (xhr.status === 503 && json.error !== 'capacity_reached') emitWaking(10);
+            const err = new Error(json.error || `Import failed with status ${xhr.status}`);
+            err.status = xhr.status;
+            err.code = json.code || json.error;
+            err.details = json;
+            reject(err);
           }
         };
-      }
 
-      xhr.onload = () => {
-        let json = {};
-        try {
-          json = JSON.parse(xhr.responseText);
-        } catch {}
-        if (xhr.status >= 200 && xhr.status < 300) {
-          emitActive();
-          resolve(json);
-        } else {
-          if (xhr.status === 503) emitWaking(10);
-          const err = new Error(json.error || `Import failed with status ${xhr.status}`);
-          err.status = xhr.status;
-          err.code = json.code;
-          err.details = json;
-          reject(err);
+        xhr.ontimeout = () => {
+          emitWaking(10);
+          reject(new Error('Import request timed out while waiting for server'));
+        };
+
+        xhr.onerror = () => {
+          emitWaking(10);
+          reject(new Error('Network error during import upload'));
+        };
+
+        xhr.send(formData);
+      });
+
+    try {
+      return await sendOnce(token);
+    } catch (err) {
+      if (err.status === 401) {
+        const refreshed = await getIdToken(true).catch(() => null);
+        if (refreshed) {
+          try {
+            return await sendOnce(refreshed);
+          } catch (retryErr) {
+            if (retryErr.status === 401) {
+              await handleSessionExpiredRedirect();
+            }
+            throw retryErr;
+          }
         }
-      };
-
-      xhr.ontimeout = () => {
-        emitWaking(10);
-        reject(new Error('Import request timed out while waiting for server'));
-      };
-
-      xhr.onerror = () => {
-        emitWaking(10);
-        reject(new Error('Network error during import upload'));
-      };
-
-      xhr.send(formData);
-    });
+        await handleSessionExpiredRedirect();
+      }
+      throw err;
+    }
   },
 };
 
@@ -264,15 +359,29 @@ export const importApi = {
 
 export const exportApi = {
   async download() {
-    const token = await getIdToken();
+    let token = await getIdToken(false);
     if (!token) throw new Error('Not authenticated');
 
     let res;
+    let authRetried = false;
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
         res = await fetchWithTimeout(`${API_URL}/export`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (res.status === 401) {
+          if (!authRetried) {
+            authRetried = true;
+            const refreshed = await getIdToken(true).catch(() => null);
+            if (refreshed) {
+              token = refreshed;
+              attempt--;
+              continue;
+            }
+          }
+          await handleSessionExpiredRedirect();
+          throw new Error('Session expired. Please log in again.');
+        }
         if (res.status === 503) {
           emitWaking(Math.round((RETRY_DELAY * (attempt + 1)) / 1000));
           if (attempt < MAX_RETRIES) {
@@ -282,6 +391,7 @@ export const exportApi = {
         }
         break;
       } catch (err) {
+        if (err.isSessionAbort) throw err;
         if ((err.name === 'AbortError' || err.name === 'TypeError') && attempt < MAX_RETRIES) {
           emitWaking(Math.round((RETRY_DELAY * (attempt + 1)) / 1000));
           await new Promise((r) => setTimeout(r, RETRY_DELAY * (attempt + 1)));

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import cytoscape from 'cytoscape';
 import fcose from 'cytoscape-fcose';
 import { graphApi, tagsApi, pathApi, insightsApi } from '../../services/api.js';
+import { subscribeSessionReset } from '../../services/sessionManager.js';
 import { useGraphContext } from '../../context/GraphContext.jsx';
 import NoteCombobox from './NoteCombobox.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../common/States.jsx';
@@ -280,8 +281,10 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
 
       // Tag list is populated with counts from GET /tags via fetchTags()
     } catch (err) {
-      console.error('Failed to load graph data:', err);
-      setError(err.message || 'Failed to fetch graph data');
+      if (!err.isSessionAbort) {
+        console.error('Failed to load graph data:', err);
+        setError(err.message || 'Failed to fetch graph data');
+      }
     } finally {
       setLoading(false);
     }
@@ -290,6 +293,25 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   useEffect(() => {
     fetchGraph();
   }, [fetchGraph]);
+
+  // Clear all cached graph, insights, path, and selection state on sign-out / UID change
+  useEffect(() => {
+    return subscribeSessionReset(() => {
+      setGraphData({ nodes: [], edges: [], truncated: false });
+      setAvailableTags([]);
+      setSelectedNode(null);
+      setPathResult(null);
+      setPathError(null);
+      setInsightsData({ topNotes: [], communitySizes: {}, computedAt: null });
+      setInsightsEnabled(false);
+      setActiveCypher('');
+      if (cyRef.current) {
+        try {
+          cyRef.current.elements().remove();
+        } catch {}
+      }
+    });
+  }, [setActiveCypher]);
 
   // Fetch insights from backend
   const fetchInsights = useCallback(async () => {

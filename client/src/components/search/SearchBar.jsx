@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { searchApi } from '../../services/api.js';
+import { subscribeSessionReset } from '../../services/sessionManager.js';
 import './search.css';
 
 /**
@@ -52,6 +53,17 @@ export default function SearchBar({ onSelectNote, placeholder = 'Search notes...
 
     return () => clearTimeout(timer);
   }, [query]);
+
+  // Clear search state on session reset / sign-out / UID change
+  useEffect(() => {
+    return subscribeSessionReset(() => {
+      setQuery('');
+      setResults([]);
+      setError(null);
+      setIsOpen(false);
+      setSelectedIndex(-1);
+    });
+  }, []);
 
   // Close dropdown on click outside
   useEffect(() => {
