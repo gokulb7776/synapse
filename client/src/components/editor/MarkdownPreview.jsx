@@ -1,6 +1,7 @@
 import { useMemo, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { sanitizeUrl, isExternalUrl } from '../../utils/sanitize.jsx';
 import './editor.css';
 
 /**
@@ -101,7 +102,34 @@ export default function MarkdownPreview({ body = '', onLinkClick }) {
     <div className="markdown-preview">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        urlTransform={(url) => sanitizeUrl(url) || ''}
         components={{
+          // Block dangerous schemes (javascript:, data:, vbscript:) & harden external links
+          a: ({ href, children, ...props }) => {
+            const safeHref = sanitizeUrl(href);
+            if (!safeHref) {
+              return (
+                <span className="blocked-link" title="Unsafe link blocked">
+                  {children}
+                </span>
+              );
+            }
+            const externalProps = isExternalUrl(safeHref)
+              ? { target: '_blank', rel: 'noopener noreferrer' }
+              : {};
+            return (
+              <a href={safeHref} {...externalProps} {...props}>
+                {children}
+              </a>
+            );
+          },
+          img: ({ src, alt, ...props }) => {
+            const safeSrc = sanitizeUrl(src);
+            if (!safeSrc) {
+              return <span className="blocked-image">{alt || '[blocked image]'}</span>;
+            }
+            return <img src={safeSrc} alt={alt || ''} {...props} />;
+          },
           // Override text rendering to handle wiki links and tags
           p: ({ children, ...props }) => (
             <p {...props}>

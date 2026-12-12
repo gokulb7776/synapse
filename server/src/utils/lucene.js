@@ -107,11 +107,28 @@ export function buildSearchSnippet(body, title, rawQuery, contextRadius = 50) {
     rawSnippet = prefix + content.slice(start, end).replace(/\s+/g, ' ').trim() + suffix;
   }
 
-  // HTML-escape before highlighting
-  const safeSnippet = escapeHtml(rawSnippet);
-
-  // Highlight matched terms
+  // Locate matches on the RAW unescaped snippet first so HTML entities (&lt;, &amp;, etc.)
+  // are never split by <mark> insertion, then HTML-escape every slice.
   const sortedTerms = [...new Set(terms)].sort((a, b) => b.length - a.length);
   const pattern = new RegExp(`(${sortedTerms.map(escapeRegExp).join('|')})`, 'gi');
-  return safeSnippet.replace(pattern, '<mark>$1</mark>');
+
+  let result = '';
+  let lastIndex = 0;
+  let m;
+  while ((m = pattern.exec(rawSnippet)) !== null) {
+    if (m[0].length === 0) {
+      pattern.lastIndex += 1;
+      continue;
+    }
+    if (m.index > lastIndex) {
+      result += escapeHtml(rawSnippet.slice(lastIndex, m.index));
+    }
+    result += `<mark>${escapeHtml(m[0])}</mark>`;
+    lastIndex = m.index + m[0].length;
+  }
+  if (lastIndex < rawSnippet.length) {
+    result += escapeHtml(rawSnippet.slice(lastIndex));
+  }
+
+  return result;
 }

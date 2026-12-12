@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { searchApi, insightsApi } from '../../services/api.js';
 import { subscribeSessionReset } from '../../services/sessionManager.js';
+import { SafeSnippet } from '../../utils/sanitize.jsx';
 import './palette.css';
 
 /**
@@ -286,9 +287,9 @@ export default function CommandPalette({ isOpen, onClose }) {
                           <span>{note.title}</span>
                         </div>
                         {note.snippet && (
-                          <div
+                          <SafeSnippet
                             className="palette-note-snippet"
-                            dangerouslySetInnerHTML={{ __html: note.snippet }}
+                            html={note.snippet}
                           />
                         )}
                       </div>

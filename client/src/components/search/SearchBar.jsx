@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { searchApi } from '../../services/api.js';
 import { subscribeSessionReset } from '../../services/sessionManager.js';
+import { SafeSnippet } from '../../utils/sanitize.jsx';
 import './search.css';
 
 /**
@@ -197,9 +198,9 @@ export default function SearchBar({ onSelectNote, placeholder = 'Search notes...
                   >
                     <div className="search-result-title">{item.title}</div>
                     {item.snippet && (
-                      <div
+                      <SafeSnippet
                         className="search-result-snippet"
-                        dangerouslySetInnerHTML={{ __html: item.snippet }}
+                        html={item.snippet}
                       />
                     )}
                   </div>
