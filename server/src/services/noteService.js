@@ -86,7 +86,7 @@ export async function createNote(userId, { title, body, seeded = false }) {
       );
       if (dupCheck.records.length > 0) {
         await tx.rollback();
-        return { error: 'A note with this title already exists', status: 409 };
+        return { error: 'A note with this title already exists', status: 409, code: 'DUPLICATE_TITLE' };
       }
     }
 
@@ -250,7 +250,7 @@ export async function updateNote(userId, noteId, updates) {
        WITH n,
             [x IN collect(DISTINCT linked) WHERE x IS NOT NULL | x.titleNorm] AS oldLinks,
             [t IN collect(DISTINCT t) WHERE t IS NOT NULL | t.name] AS oldTags
-       RETURN n { .id, .title, .titleNorm, .body, .isStub, .seeded } AS note,
+       RETURN n { .id, .title, .titleNorm, .body, .isStub, .seeded, .updatedAt } AS note,
               oldLinks, oldTags`,
       { userId, noteId }
     );
@@ -263,10 +263,34 @@ export async function updateNote(userId, noteId, updates) {
 
     const record = current.records[0];
     const oldNote = record.get('note');
+    const oldUpdatedAt = oldNote.updatedAt?.toString?.() ?? oldNote.updatedAt ?? null;
     const oldLinks = record.get('oldLinks').filter(Boolean);
     const oldTags = record.get('oldTags').filter(Boolean);
 
-    const newTitle = updates.title ?? oldNote.title;
+    // Optimistic concurrency check: reject stale tab overwrites with 409 unless force=true
+    if (updates.expectedUpdatedAt && !updates.force && oldUpdatedAt) {
+      const expectedMs = Date.parse(updates.expectedUpdatedAt);
+      const actualMs = Date.parse(oldUpdatedAt);
+      const mismatch =
+        Number.isFinite(expectedMs) && Number.isFinite(actualMs)
+          ? expectedMs !== actualMs
+          : String(updates.expectedUpdatedAt) !== String(oldUpdatedAt);
+
+      if (mismatch) {
+        await tx.rollback();
+        return {
+          error: 'This note was changed elsewhere since you opened it.',
+          status: 409,
+          code: 'NOTE_CONFLICT',
+          currentNote: {
+            ...oldNote,
+            updatedAt: oldUpdatedAt,
+          },
+        };
+      }
+    }
+
+    const newTitle = (updates.title ?? oldNote.title).trim();
     const newBody = updates.body ?? oldNote.body;
     const newTitleNorm = normalizeTitle(newTitle);
     const now = new Date().toISOString();
@@ -311,7 +335,7 @@ export async function updateNote(userId, noteId, updates) {
       );
       if (dupCheck.records.length > 0) {
         await tx.rollback();
-        return { error: 'A note with this title already exists', status: 409 };
+        return { error: 'A note with this title already exists', status: 409, code: 'DUPLICATE_TITLE' };
       }
 
       // Rewrite [[Old Title]] to [[New Title]] in all notes owned by the user linking to this note
@@ -335,11 +359,11 @@ export async function updateNote(userId, noteId, updates) {
       }
     }
 
-    // Update the note
+    // Update the note (and promote stub if edited directly)
     await tx.run(
       `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
        SET n.title = $title, n.titleNorm = $titleNorm,
-           n.body = $body, n.updatedAt = datetime($now)`,
+           n.body = $body, n.isStub = false, n.updatedAt = datetime($now)`,
       { userId, noteId, title: newTitle, titleNorm: newTitleNorm, body: newBody, now }
     );
 
@@ -359,7 +383,7 @@ export async function updateNote(userId, noteId, updates) {
         title: newTitle,
         titleNorm: newTitleNorm,
         body: newBody,
-        isStub: oldNote.isStub,
+        isStub: false,
         seeded: Boolean(oldNote.seeded),
         updatedAt: now,
       },
@@ -396,15 +420,50 @@ export async function deleteNote(userId, noteId) {
     // Find stubs that this note links to (for cleanup after deletion)
     const stubTargets = await tx.run(
       `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})-[:LINKS_TO]->(target:Note {isStub: true})
+       WHERE target.id <> $noteId
        RETURN target.id AS id, target.titleNorm AS titleNorm`,
       { userId, noteId }
     );
 
-    // Delete the note and all its relationships
-    await tx.run(
-      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
-       DETACH DELETE n`,
+    // Check if any OTHER note owned by this user still links to this note
+    const incomingRes = await tx.run(
+      `MATCH (u:User {id: $userId})-[:OWNS]->(other:Note)-[:LINKS_TO]->(n:Note {id: $noteId})
+       WHERE other.id <> $noteId
+       RETURN count(other) AS incomingCount`,
       { userId, noteId }
+    );
+    const incomingCount = toCount(incomingRes.records[0]?.get('incomingCount'));
+    let convertedToStub = false;
+
+    if (incomingCount > 0) {
+      // Preserve incoming links by demoting the deleted note into a stub (see DECISIONS D18)
+      const now = new Date().toISOString();
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+         OPTIONAL MATCH (n)-[l:LINKS_TO]->()
+         OPTIONAL MATCH (n)-[t:TAGGED]->()
+         DELETE l, t
+         SET n.isStub = true, n.body = '', n.seeded = false,
+             n.pageRank = null, n.communityId = null,
+             n.updatedAt = datetime($now)`,
+        { userId, noteId, now }
+      );
+      convertedToStub = true;
+    } else {
+      // Delete the note and all its relationships
+      await tx.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note {id: $noteId})
+         DETACH DELETE n`,
+        { userId, noteId }
+      );
+    }
+
+    // Clean up orphaned tags for this user
+    await tx.run(
+      `MATCH (t:Tag {ownerId: $userId})
+       WHERE NOT exists { ()-[:TAGGED]->(t) }
+       DELETE t`,
+      { userId }
     );
 
     // Clean up orphaned stubs: if a stub has no more incoming LINKS_TO and is still empty
@@ -421,7 +480,7 @@ export async function deleteNote(userId, noteId) {
 
     await tx.commit();
     scheduleDebouncedRecompute(userId);
-    return { success: true };
+    return { success: true, convertedToStub };
   } catch (err) {
     await tx.rollback();
     throw err;

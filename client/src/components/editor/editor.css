@@ -17,6 +17,10 @@
 
 .editor-title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: none;
   border: none;
   color: var(--text);
@@ -81,12 +85,64 @@
 }
 
 .editor-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 8px 24px;
   background: var(--danger-dim);
   color: var(--danger);
   border-bottom: 1px solid rgba(255, 82, 82, 0.25);
   font-size: 13px;
   line-height: 1.4;
+}
+
+.editor-conflict-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 24px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.editor-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.editor-banner-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.editor-banner-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.editor-title-counter {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.editor-title-counter--over {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 /* ─── Split view ─────────────────────────────────────────────── */

@@ -6,6 +6,7 @@ import ImportModal from '../components/import/ImportModal.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/States.jsx';
 import { useNotes } from '../hooks/useNotes.js';
 import { notesApi, exportApi } from '../services/api.js';
+import { confirmLeaveIfUnsaved, bypassNextUnsavedPrompt } from '../services/sessionManager.js';
 import './dashboard.css';
 
 /**
@@ -79,14 +80,27 @@ export default function DashboardPage() {
 
   const handleSaveNote = useCallback(async (id, data) => {
     setActionError(null);
-    await updateNote(id, data);
+    const updated = await updateNote(id, data);
+    if (updated) {
+      setActiveNote(prev => (prev && prev.id === id ? { ...prev, ...updated } : prev));
+    }
+    return updated;
   }, [updateNote]);
+
+  const handleReloadNote = useCallback(async (id) => {
+    if (!id) return null;
+    const fresh = await notesApi.get(id);
+    setActiveNote(fresh);
+    fetchNotes();
+    return fresh;
+  }, [fetchNotes]);
 
   const handleDeleteNote = useCallback(async (id) => {
     setActionError(null);
     try {
       await deleteNote(id);
       if (noteId === id) {
+        bypassNextUnsavedPrompt();
         navigate('/app');
       }
     } catch (err) {
@@ -98,19 +112,12 @@ export default function DashboardPage() {
   const handleNavigateToNote = useCallback((target) => {
     if (!target) return;
     const byId = notes.find(n => n.id === target);
-    if (byId) {
-      navigate(`/app/note/${byId.id}`);
-      return;
-    }
-    const byTitle = notes.find(
-      n => n.title?.toLowerCase() === target.toLowerCase()
-    );
-    if (byTitle) {
-      navigate(`/app/note/${byTitle.id}`);
-    } else {
-      navigate(`/app/note/${target}`);
-    }
-  }, [notes, navigate]);
+    const targetId = byId
+      ? byId.id
+      : (notes.find(n => n.title?.toLowerCase() === target.toLowerCase())?.id || target);
+    if (targetId !== noteId && !confirmLeaveIfUnsaved()) return;
+    navigate(`/app/note/${targetId}`);
+  }, [notes, noteId, navigate]);
 
   return (
     <div className={`dashboard ${noteId ? 'dashboard--note-selected' : 'dashboard--no-note'}`}>
@@ -188,15 +195,19 @@ export default function DashboardPage() {
                 role="button"
                 tabIndex={0}
                 className={`note-item ${noteId === note.id ? 'note-item--active' : ''} ${note.isStub ? 'note-item--stub' : ''}`}
-                onClick={() => navigate(`/app/note/${note.id}`)}
+                onClick={() => {
+                  if (noteId !== note.id && !confirmLeaveIfUnsaved()) return;
+                  navigate(`/app/note/${note.id}`);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
+                    if (noteId !== note.id && !confirmLeaveIfUnsaved()) return;
                     navigate(`/app/note/${note.id}`);
                   }
                 }}
               >
-                <span className="note-item-title">{note.title || 'Untitled'}</span>
+                <span className="note-item-title" dir="auto">{note.title || 'Untitled'}</span>
                 <div className="note-item-meta">
                   {note.tags?.length > 0 && (
                     <span className="note-item-tags">
@@ -230,6 +241,7 @@ export default function DashboardPage() {
             note={activeNote}
             allNotes={notes}
             onSave={handleSaveNote}
+            onReloadNote={handleReloadNote}
             onNavigate={handleNavigateToNote}
           />
         ) : (

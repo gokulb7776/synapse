@@ -134,10 +134,18 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        const err = new Error(body.error || `Request failed: ${res.status}`);
+        let message = body.error || `Request failed: ${res.status}`;
+        if (body.details && typeof body.details === 'object') {
+          const fieldMsgs = Object.values(body.details).flat().filter((m) => typeof m === 'string' && m.length > 0);
+          if (fieldMsgs.length > 0 && message === 'Validation error') {
+            message = fieldMsgs[0];
+          }
+        }
+        const err = new Error(message);
         err.status = res.status;
         err.code = body.code;
         err.details = body.details;
+        if (body.currentNote) err.currentNote = body.currentNote;
         throw err;
       }
 
@@ -147,6 +155,11 @@ export async function executeApiRequest(path, options = {}, deps = {}) {
       clearTimeout(slowTimer);
       if (err.isSessionAbort) {
         throw err;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const offlineErr = new Error('You appear to be offline. Changes are kept locally — retry when reconnected.');
+        offlineErr.isOffline = true;
+        throw offlineErr;
       }
       const isTimeoutOrNetwork = err.name === 'AbortError' || err.name === 'TypeError';
       if (isTimeoutOrNetwork) {

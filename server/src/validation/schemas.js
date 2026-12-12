@@ -4,12 +4,14 @@
 import { z } from 'zod';
 import { MAX_BODY_CHARS } from '../config/quotas.js';
 
+export const MAX_TITLE_CHARS = 200;
+
 export const createNoteSchema = z.object({
   title: z
     .string()
+    .trim()
     .min(1, 'Title is required')
-    .max(500, 'Title must be under 500 characters')
-    .trim(),
+    .max(MAX_TITLE_CHARS, `Title must be at most ${MAX_TITLE_CHARS} characters`),
   body: z
     .string()
     .max(MAX_BODY_CHARS, `Note body must be at most ${MAX_BODY_CHARS.toLocaleString()} characters`)
@@ -19,14 +21,16 @@ export const createNoteSchema = z.object({
 export const updateNoteSchema = z.object({
   title: z
     .string()
-    .min(1, 'Title is required')
-    .max(500, 'Title must be under 500 characters')
     .trim()
+    .min(1, 'Title is required')
+    .max(MAX_TITLE_CHARS, `Title must be at most ${MAX_TITLE_CHARS} characters`)
     .optional(),
   body: z
     .string()
     .max(MAX_BODY_CHARS, `Note body must be at most ${MAX_BODY_CHARS.toLocaleString()} characters`)
     .optional(),
+  expectedUpdatedAt: z.string().optional(),
+  force: z.boolean().optional(),
 });
 
 export const graphQuerySchema = z.object({

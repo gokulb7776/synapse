@@ -12,6 +12,41 @@ const resetListeners = new Set();
 
 let logoutHandler = null;
 let redirectInFlight = false;
+let unsavedChecker = null;
+let suppressNextUnsavedPrompt = false;
+
+export function setUnsavedChecker(checkerFn) {
+  unsavedChecker = typeof checkerFn === 'function' ? checkerFn : null;
+  return () => {
+    if (unsavedChecker === checkerFn) {
+      unsavedChecker = null;
+    }
+  };
+}
+
+export function bypassNextUnsavedPrompt() {
+  suppressNextUnsavedPrompt = true;
+}
+
+export function hasUnsavedChanges() {
+  try {
+    return typeof unsavedChecker === 'function' ? Boolean(unsavedChecker()) : false;
+  } catch {
+    return false;
+  }
+}
+
+export function confirmLeaveIfUnsaved(message = 'You have unsaved changes. Leave this note without saving?') {
+  if (suppressNextUnsavedPrompt) {
+    suppressNextUnsavedPrompt = false;
+    return true;
+  }
+  if (!hasUnsavedChanges()) return true;
+  if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    return window.confirm(message);
+  }
+  return true;
+}
 
 /**
  * Register a new AbortController for an in-flight HTTP request.

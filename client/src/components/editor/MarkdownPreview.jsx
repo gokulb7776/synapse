@@ -30,7 +30,7 @@ export default function MarkdownPreview({ body = '', onLinkClick }) {
 
     while (remaining.length > 0) {
       // Find next [[ or #
-      const linkMatch = remaining.match(/\[\[([^\]]+?)\]\]/);
+      const linkMatch = remaining.match(/\[\[([^\[\]\n]+(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\]/);
       const tagMatch = remaining.match(/(?:^|(?<=[\s,;:!?.()\[\]{}]))#([a-zA-Z][a-zA-Z0-9_-]*)/);
 
       let nextMatch = null;
@@ -99,7 +99,7 @@ export default function MarkdownPreview({ body = '', onLinkClick }) {
   }, [onLinkClick]);
 
   return (
-    <div className="markdown-preview">
+    <div className="markdown-preview" dir="auto">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={(url) => sanitizeUrl(url) || ''}
@@ -172,7 +172,7 @@ function TextWithLinks({ text, onLinkClick }) {
   let key = 0;
 
   while (remaining.length > 0) {
-    const linkMatch = remaining.match(/\[\[([^\]]+?)\]\]/);
+    const linkMatch = remaining.match(/\[\[([^\[\]\n]+(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\]/);
     const tagMatch = remaining.match(/(?:^|[\s,;:!?.])#([a-zA-Z][a-zA-Z0-9_-]*)/);
 
     let nextMatch = null;

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BRAND } from '../../brand.js';
 import { LogoMark } from '../brand/Logo.jsx';
+import { confirmLeaveIfUnsaved } from '../../services/sessionManager.js';
 import './layout.css';
 
 /**
@@ -27,6 +28,11 @@ export default function Sidebar({ isOpen, currentPath }) {
           <Link
             key={path}
             to={path}
+            onClick={(e) => {
+              if (currentPath !== path && !confirmLeaveIfUnsaved()) {
+                e.preventDefault();
+              }
+            }}
             className={`sidebar-link ${currentPath === path ? 'sidebar-link--active' : ''}`}
           >
             <Icon />

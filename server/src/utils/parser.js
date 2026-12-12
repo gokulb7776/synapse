@@ -30,8 +30,8 @@ export function rewriteWikiLinks(body, oldTitle, newTitle) {
 
   const oldTitleNorm = normalizeTitle(oldTitle);
 
-  // Match fenced code blocks, inline code, or [[links]]
-  const pattern = /(```[\s\S]*?```|`[^`\n]*`|\[\[([^\]]+?)\]\])/g;
+  // Match fenced code blocks, inline code, or [[links]] (supporting single [...] inside title)
+  const pattern = /(```[\s\S]*?```|`[^`\n]*`|\[\[([^\[\]\n]+(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\])/g;
 
   return body.replace(pattern, (match, _p1, linkContent) => {
     // Leave fenced code and inline code untouched
@@ -83,7 +83,7 @@ export function parseNote(body) {
  * @returns {{ links: string[], linkTitles: Record<string, string> }}
  */
 function extractLinks(text) {
-  const linkRegex = /\[\[([^\]]+?)\]\]/g;
+  const linkRegex = /\[\[([^\[\]\n]+(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\]/g;
   const seen = new Set();
   const links = [];
   const linkTitles = {};
@@ -155,8 +155,9 @@ function extractTags(text) {
 export function extractSnippet(body, targetTitle, contextRadius = 40) {
   if (!body || typeof body !== 'string' || !targetTitle) return '';
 
-  const escaped = targetTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`\\[\\[${escaped}(?:\\|[^\\]]+)?\\]\\]`, 'i');
+  const cleanTarget = targetTitle.trim();
+  const escaped = cleanTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`\\[\\[\\s*${escaped}\\s*(?:\\|[^\\]]*)?\\]\\]`, 'i');
   const match = regex.exec(body);
 
   if (!match) {

@@ -53,3 +53,9 @@ The `/graph` endpoint enforces explicit validation on the `depth` query paramete
 - If `depth` is omitted, it defaults to `2`.
 - If `depth` is specified and is not an integer between 1 and 5 (such as `'abc'`, `0`, `-1`, `10`, or Cypher injection strings), the server rejects the request with HTTP 400 Bad Request: `{ "error": "Depth must be an integer between 1 and 5" }`.
 - **Rationale**: Strict fail-fast validation prevents silent client-side divergence or masked errors in frontend controls (e.g. out-of-range slider values) while providing robust defense against malformed inputs.
+
+## D18: Deleting a note with incoming links converts it to a stub
+When `DELETE /notes/:id` runs on a note that still has incoming `[:LINKS_TO]` edges from other notes owned by the same user, the server clears its body, tags, analytics fields, and outgoing links and sets `isStub = true` instead of dropping incoming edges. Only notes with zero incoming links are `DETACH DELETE`d. This prevents broken graph edges while preserving stub cleanup semantics when those remaining backlinks are later removed.
+
+## D19: Note title limit (200 chars) & optimistic concurrency check
+Note titles are limited to 200 characters (trimmed) in `createNoteSchema` and `updateNoteSchema`. `PUT /notes/:id` accepts an optional `expectedUpdatedAt` timestamp and returns `409 Conflict` (`code: "NOTE_CONFLICT"`) with `currentNote` if another session modified the note more recently (unless `force: true` is passed to explicitly overwrite).

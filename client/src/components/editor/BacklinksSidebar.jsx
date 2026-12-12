@@ -91,11 +91,11 @@ export default function BacklinksSidebar({ noteId, onNavigate }) {
                   }}
                 >
                   <div className="backlink-card-header">
-                    <span className="backlink-card-title">{link.title || 'Untitled'}</span>
+                    <span className="backlink-card-title" dir="auto">{link.title || 'Untitled'}</span>
                     {link.isStub && <span className="stub-indicator">stub</span>}
                   </div>
                   {link.snippet && (
-                    <div className="backlink-card-snippet">
+                    <div className="backlink-card-snippet" dir="auto">
                       {link.snippet}
                     </div>
                   )}

@@ -24,6 +24,7 @@ router.post('/', preventDemoWrite, userWriteRateLimiter, validate(createNoteSche
       return res.status(result.status).json({
         error: result.error,
         ...(result.code ? { code: result.code } : {}),
+        ...(result.currentNote ? { currentNote: result.currentNote } : {}),
       });
     }
     res.status(201).json(result.note);
@@ -74,6 +75,7 @@ router.put('/:id', preventDemoWrite, userWriteRateLimiter, validate(updateNoteSc
       return res.status(result.status).json({
         error: result.error,
         ...(result.code ? { code: result.code } : {}),
+        ...(result.currentNote ? { currentNote: result.currentNote } : {}),
       });
     }
     res.json(result.note);

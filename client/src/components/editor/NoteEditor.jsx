@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import MarkdownPreview from './MarkdownPreview.jsx';
 import WikiLinkAutocomplete from './WikiLinkAutocomplete.jsx';
 import BacklinksSidebar from './BacklinksSidebar.jsx';
-import { useAutosave } from '../../hooks/useNotes.js';
+import { useAutosave, MAX_TITLE_CHARS } from '../../hooks/useNotes.js';
+import { setUnsavedChecker, confirmLeaveIfUnsaved } from '../../services/sessionManager.js';
 import './editor.css';
 
 /**
- * Note editor with textarea, live markdown preview, autosave, and [[ autocomplete.
+ * Note editor with textarea, live markdown preview, autosave, conflict detection, and [[ autocomplete.
  */
-export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) {
+export default function NoteEditor({ note, allNotes = [], onSave, onReloadNote, onNavigate }) {
   const navigate = useNavigate();
   const [title, setTitle] = useState(note?.title || '');
   const [body, setBody] = useState(note?.body || '');
@@ -20,30 +21,67 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
   const linkStartRef = useRef(-1);
 
   const handleSave = useCallback(async (id, data) => {
-    if (onSave) await onSave(id, data);
+    if (onSave) return await onSave(id, data);
+    return null;
   }, [onSave]);
 
-  const { saveStatus, saveError, triggerSave } = useAutosave(note?.id, handleSave);
+  const {
+    saveStatus,
+    saveError,
+    saveErrorCode,
+    conflictNote,
+    isDirty,
+    triggerSave,
+    retrySave,
+    overwriteConflict,
+    resetBaseline,
+  } = useAutosave(note?.id, handleSave, 800, note);
 
-  // Reset editor when note changes
+  // Reset editor text only when switching notes
   useEffect(() => {
     setTitle(note?.title || '');
     setBody(note?.body || '');
   }, [note?.id]);
 
-  // Trigger autosave on changes (debounced internally)
+  // Trigger autosave when title or body changes
   useEffect(() => {
-    if (note?.id && (title !== note?.title || body !== note?.body)) {
+    if (note?.id) {
       triggerSave({ title, body });
     }
-  }, [title, body, note?.id, note?.title, note?.body, triggerSave]);
+  }, [title, body, note?.id, triggerSave]);
+
+  // Warn on tab close/reload and register in-app unsaved-changes check
+  useEffect(() => {
+    const hasPending = Boolean(isDirty || saveStatus === 'saving' || saveStatus === 'error');
+    const clearChecker = setUnsavedChecker(() => hasPending);
+
+    const handleBeforeUnload = (e) => {
+      if (hasPending) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      clearChecker();
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isDirty, saveStatus]);
+
+  const handleReloadFromConflict = useCallback(async () => {
+    const latest = onReloadNote ? await onReloadNote(note?.id) : conflictNote;
+    if (latest) {
+      setTitle(latest.title || '');
+      setBody(latest.body || '');
+      resetBaseline(latest);
+    }
+  }, [onReloadNote, note?.id, conflictNote, resetBaseline]);
 
   const handleBodyChange = useCallback((e) => {
     const value = e.target.value;
     const cursorPos = e.target.selectionStart;
     setBody(value);
 
-    // Check for [[ autocomplete trigger
     const textBeforeCursor = value.substring(0, cursorPos);
     const lastDoubleBracket = textBeforeCursor.lastIndexOf('[[');
     const lastCloseBracket = textBeforeCursor.lastIndexOf(']]');
@@ -55,7 +93,6 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
         setAutocompleteQuery(query);
         setShowAutocomplete(true);
 
-        // Approximate position for autocomplete popup
         const textarea = textareaRef.current;
         if (textarea) {
           const linesBefore = textBeforeCursor.split('\n');
@@ -87,10 +124,9 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
     setBody(newBody);
     setShowAutocomplete(false);
 
-    // Focus back and set cursor after the closing ]]
     requestAnimationFrame(() => {
       textarea.focus();
-      const newCursorPos = start + selectedTitle.length + 4; // [[ + title + ]]
+      const newCursorPos = start + selectedTitle.length + 4;
       textarea.setSelectionRange(newCursorPos, newCursorPos);
     });
   }, [body]);
@@ -100,7 +136,6 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
       setShowAutocomplete(false);
       e.preventDefault();
     }
-    // Tab inserts 2 spaces
     if (e.key === 'Tab') {
       e.preventDefault();
       const textarea = textareaRef.current;
@@ -115,11 +150,14 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
   }, [showAutocomplete, body]);
 
   const saveStatusLabel = {
-    idle: '',
+    idle: isDirty ? 'Unsaved' : '',
     saving: 'Saving...',
     saved: 'Saved',
     error: 'Save failed',
   };
+
+  const trimmedTitleLen = title.trim().length;
+  const isValidationError = saveErrorCode === 'EMPTY_TITLE' || saveErrorCode === 'TITLE_TOO_LONG';
 
   return (
     <div className="note-editor">
@@ -127,7 +165,9 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
         <button
           type="button"
           className="btn-editor-back-mobile"
-          onClick={() => navigate('/app')}
+          onClick={() => {
+            if (confirmLeaveIfUnsaved()) navigate('/app');
+          }}
           aria-label="Back to notes list"
         >
           ← Notes
@@ -135,19 +175,27 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
         <input
           className="editor-title"
           type="text"
+          dir="auto"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Untitled note"
           aria-label="Note title"
         />
         <div className="editor-header-actions">
-          <div className={`save-status save-status--${saveStatus}`}>
+          {trimmedTitleLen >= 180 && (
+            <span className={`editor-title-counter ${trimmedTitleLen > MAX_TITLE_CHARS ? 'editor-title-counter--over' : ''}`}>
+              {trimmedTitleLen}/{MAX_TITLE_CHARS}
+            </span>
+          )}
+          <div className={`save-status save-status--${saveStatus}`} role="status" aria-live="polite">
             {saveStatusLabel[saveStatus]}
           </div>
           {note?.id && (
             <button
               className="btn-graph-link"
-              onClick={() => navigate(`/app/graph?center=${note.id}`)}
+              onClick={() => {
+                if (confirmLeaveIfUnsaved()) navigate(`/app/graph?center=${note.id}`);
+              }}
               title="Explore note connections in Graph"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -161,11 +209,30 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
         </div>
       </div>
 
-      {saveStatus === 'error' && saveError && (
-        <div className="editor-error-banner" role="alert">
-          {saveError}
+      {conflictNote ? (
+        <div className="editor-conflict-banner" role="alert">
+          <span>This note was changed elsewhere since you opened it. Reload the latest version or overwrite with your changes.</span>
+          <div className="editor-banner-actions">
+            <button type="button" className="editor-banner-btn" onClick={handleReloadFromConflict}>
+              Reload latest
+            </button>
+            <button type="button" className="editor-banner-btn" onClick={overwriteConflict}>
+              Overwrite anyway
+            </button>
+          </div>
         </div>
-      )}
+      ) : saveStatus === 'error' && saveError ? (
+        <div className="editor-error-banner" role="alert">
+          <span>{saveError}</span>
+          {!isValidationError && (
+            <div className="editor-banner-actions">
+              <button type="button" className="editor-banner-btn" onClick={retrySave}>
+                Retry save
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <div className="editor-split">
         <div className="editor-pane">
@@ -173,6 +240,7 @@ export default function NoteEditor({ note, allNotes = [], onSave, onNavigate }) 
             <textarea
               ref={textareaRef}
               className="editor-textarea"
+              dir="auto"
               value={body}
               onChange={handleBodyChange}
               onKeyDown={handleKeyDown}
