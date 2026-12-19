@@ -18,6 +18,18 @@ const workerPath = path.resolve(__dirname, '../workers/insightsWorker.js');
 const lastManualRecompute = new Map();
 const debounceTimers = new Map();
 const activeWorkers = new Set();
+const initialComputeLocks = new Map();
+
+function computeInitialOnce(userId) {
+  if (initialComputeLocks.has(userId)) {
+    return initialComputeLocks.get(userId);
+  }
+  const promise = computeInsights(userId).finally(() => {
+    initialComputeLocks.delete(userId);
+  });
+  initialComputeLocks.set(userId, promise);
+  return promise;
+}
 
 /**
  * Run PageRank and Louvain in a worker_thread to avoid blocking the main event loop.
@@ -256,12 +268,18 @@ export async function computeInsights(userId) {
 
 /**
  * Fetch insights for a user. If insights have already been computed, reads
- * persisted values from Neo4j. If not computed yet, runs computeInsights.
+ * persisted values from Neo4j. If never computed yet (including demo user's
+ * first GET /insights), computes and persists results once.
  *
  * @param {string} userId
  * @returns {Promise<{ topNotes: Array, communitySizes: Record<string, number>, computedAt: string, capped: boolean }>}
  */
 export async function getInsights(userId) {
+  let needsInitialCompute = false;
+  let computedAtStr = null;
+  const communitySizes = {};
+  const topNotes = [];
+
   const session = getSession('READ');
   try {
     const userResult = await session.run(
@@ -272,48 +290,63 @@ export async function getInsights(userId) {
 
     const computedAt = userResult.records[0]?.get('computedAt');
     if (!computedAt) {
-      // First time — compute directly
-      await session.close();
-      return await computeInsights(userId);
-    }
+      needsInitialCompute = true;
+    } else {
+      computedAtStr = typeof computedAt === 'object' && computedAt?.toString ? computedAt.toString() : String(computedAt);
 
-    // Fetch notes with persisted pageRank & communityId
-    const notesResult = await session.run(
-      `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
-       WHERE NOT coalesce(n.isStub, false) AND n.pageRank IS NOT NULL
-       RETURN n.id AS id, n.title AS title, n.pageRank AS score, n.communityId AS communityId
-       ORDER BY n.pageRank DESC`,
-      { userId }
-    );
+      // Fetch notes with persisted pageRank & communityId
+      const notesResult = await session.run(
+        `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+         WHERE NOT coalesce(n.isStub, false) AND n.pageRank IS NOT NULL
+         RETURN n.id AS id, n.title AS title, n.pageRank AS score, n.communityId AS communityId
+         ORDER BY n.pageRank DESC`,
+        { userId }
+      );
 
-    const communitySizes = {};
-    const topNotes = [];
-
-    notesResult.records.forEach((r, idx) => {
-      const id = r.get('id');
-      const title = r.get('title');
-      const rawScore = r.get('score');
-      const score = typeof rawScore === 'object' && rawScore?.toNumber ? rawScore.toNumber() : Number(rawScore || 0);
-      const rawComm = r.get('communityId');
-      const communityId = typeof rawComm === 'object' && rawComm?.toNumber ? rawComm.toNumber() : Number(rawComm ?? 0);
-
-      const commKey = String(communityId);
-      communitySizes[commKey] = (communitySizes[commKey] || 0) + 1;
-
-      if (idx < 10) {
-        topNotes.push({ id, title, score });
+      if (notesResult.records.length === 0) {
+        const uncomputedCheck = await session.run(
+          `MATCH (u:User {id: $userId})-[:OWNS]->(n:Note)
+           WHERE NOT coalesce(n.isStub, false)
+           RETURN count(n) AS realCount`,
+          { userId }
+        );
+        const rawCount = uncomputedCheck.records[0]?.get('realCount');
+        const realCount = typeof rawCount === 'object' && rawCount?.toNumber ? rawCount.toNumber() : Number(rawCount || 0);
+        if (realCount > 0) {
+          needsInitialCompute = true;
+        }
       }
-    });
 
-    const computedAtStr = typeof computedAt === 'object' && computedAt?.toString ? computedAt.toString() : String(computedAt);
+      if (!needsInitialCompute) {
+        notesResult.records.forEach((r, idx) => {
+          const id = r.get('id');
+          const title = r.get('title');
+          const rawScore = r.get('score');
+          const score = typeof rawScore === 'object' && rawScore?.toNumber ? rawScore.toNumber() : Number(rawScore || 0);
+          const rawComm = r.get('communityId');
+          const communityId = typeof rawComm === 'object' && rawComm?.toNumber ? rawComm.toNumber() : Number(rawComm ?? 0);
 
-    return {
-      topNotes,
-      communitySizes,
-      computedAt: computedAtStr,
-      capped: false,
-    };
+          const commKey = String(communityId);
+          communitySizes[commKey] = (communitySizes[commKey] || 0) + 1;
+
+          if (idx < 10) {
+            topNotes.push({ id, title, score });
+          }
+        });
+      }
+    }
   } finally {
     await session.close();
   }
+
+  if (needsInitialCompute) {
+    return await computeInitialOnce(userId);
+  }
+
+  return {
+    topNotes,
+    communitySizes,
+    computedAt: computedAtStr,
+    capped: false,
+  };
 }

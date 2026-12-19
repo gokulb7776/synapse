@@ -29,6 +29,7 @@ import app from '../src/index.js';
 import { getSession } from '../src/config/neo4j.js';
 import { createNote } from '../src/services/noteService.js';
 import { cancelDebouncedRecompute } from '../src/services/insightsService.js';
+import { seedDemo } from '../scripts/seed-demo.js';
 
 const isLiveDbConfigured = Boolean(process.env.TEST_NEO4J_URI);
 
@@ -235,4 +236,47 @@ describe.skipIf(!isLiveDbConfigured)('Insights live algorithms & isolation', { t
     const leaked = resB.body.topNotes.some(n => n.title.includes('User A Secret Strategy'));
     expect(leaked).toBe(false);
   });
+
+  it('seedDemo computes & persists insights and prints community count and top 3 notes', async () => {
+    const seedTestUid = `seed-insights-${Date.now()}`;
+    const logs = [];
+    const origLog = console.log;
+    console.log = (...args) => {
+      logs.push(args.join(' '));
+    };
+
+    try {
+      const seedRes = await seedDemo({ userId: seedTestUid, force: true });
+      expect(seedRes.insights).toBeDefined();
+      expect(seedRes.insights.computedAt).toBeTruthy();
+      expect(seedRes.insights.topNotes.length).toBeGreaterThanOrEqual(3);
+      const commCount = Object.keys(seedRes.insights.communitySizes).length;
+      expect(commCount).toBeGreaterThanOrEqual(2);
+
+      const logOutput = logs.join('\n');
+      expect(logOutput).toContain(`Louvain Communities:`);
+      expect(logOutput).toContain(`Top 3 Notes by PageRank`);
+
+      // Reading via GET /insights reads persisted insights directly
+      const getRes = await request(app)
+        .get('/insights')
+        .set('Authorization', `Bearer token-for-${seedTestUid}`);
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.computedAt).toBe(seedRes.insights.computedAt);
+      expect(getRes.body.topNotes.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      console.log = origLog;
+      const cleanupSession = getSession('WRITE');
+      try {
+        await cleanupSession.run(
+          `MATCH (u:User {id: $uid})
+           OPTIONAL MATCH (u)-[:OWNS]->(n:Note)
+           DETACH DELETE n, u`,
+          { uid: seedTestUid }
+        );
+      } finally {
+        await cleanupSession.close();
+      }
+    }
+  }, 30000);
 });

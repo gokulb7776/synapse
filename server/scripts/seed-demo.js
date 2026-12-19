@@ -16,6 +16,7 @@
 import 'dotenv/config';
 import { getSession, closeDriver, verifyConnection } from '../src/config/neo4j.js';
 import { createNote } from '../src/services/noteService.js';
+import { computeInsights } from '../src/services/insightsService.js';
 import { normalizeTitle } from '../src/utils/parser.js';
 
 // ─── Command Line Arguments ───────────────────────────────────────
@@ -640,6 +641,12 @@ export async function seedDemo(options = {}) {
     }
   }
 
+  // 5b. Compute & persist PageRank and Louvain insights using the app service function
+  console.log('📊 Computing and persisting PageRank & Louvain insights...');
+  const insightsResult = await computeInsights(userId);
+  const communityCount = Object.keys(insightsResult.communitySizes || {}).length;
+  const top3Insights = (insightsResult.topNotes || []).slice(0, 3);
+
   // 6. Query and compute final counts and metrics from Neo4j
   const readSession = getSession('READ');
   try {
@@ -732,6 +739,12 @@ export async function seedDemo(options = {}) {
     console.log(`🏷️ Unique Tags:           ${tags}`);
     console.log(`🏝️ Orphan Notes:          ${orphans}`);
     console.log(`🌐 Distinct Clusters:     5 (22 notes each = 110 cluster notes)`);
+    console.log(`🧩 Louvain Communities:   ${communityCount}`);
+    console.log('────────────────────────────────────────────────────────');
+    console.log('🥇 Top 3 Notes by PageRank (Insights):');
+    top3Insights.forEach((n, i) => {
+      console.log(`   ${i + 1}. [${Number(n.score).toFixed(6)}] ${n.title}`);
+    });
     console.log('────────────────────────────────────────────────────────');
     console.log('🏆 Top 10 Notes by Degree:');
     top10.forEach((n, i) => {
@@ -756,6 +769,7 @@ export async function seedDemo(options = {}) {
       orphans,
       top10,
       sampleBodies,
+      insights: insightsResult,
     };
   } finally {
     await readSession.close();
