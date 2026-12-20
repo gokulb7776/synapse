@@ -201,8 +201,12 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [insightsLoading, setInsightsLoading] = useState(false);
   const [recomputing, setRecomputing] = useState(false);
   const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
-  const [insightsPanelOpen, setInsightsPanelOpen] = useState(true);
+  const [insightsPanelOpen, setInsightsPanelOpen] = useState(() => (
+    typeof window !== 'undefined' ? window.innerWidth > 768 : true
+  ));
   const [selectedCommunityKey, setSelectedCommunityKey] = useState(null);
+
+  const hasRightPanel = (insightsEnabled && insightsPanelOpen) || Boolean(pathResult);
 
   const { items: communityLegendItems, singletonIds } = useMemo(
     () => buildCommunityLegend(insightsData.communitySizes),
@@ -440,8 +444,13 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       const next = !prev;
       if (!next) {
         setSelectedCommunityKey(null);
-      } else if (!insightsData.computedAt || !insightsData.nodeMetrics) {
-        fetchInsights();
+      } else {
+        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+          setInsightsPanelOpen(false);
+        }
+        if (!insightsData.computedAt || !insightsData.nodeMetrics) {
+          fetchInsights();
+        }
       }
       return next;
     });
@@ -535,7 +544,12 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           }
 
           if (pathNodes.length > 0) {
-            cy.fit(pathNodes, 80);
+            requestAnimationFrame(() => {
+              if (cyRef.current && !cyRef.current.destroyed()) {
+                cyRef.current.resize();
+                cyRef.current.fit(pathNodes, 70);
+              }
+            });
           }
         }
       }
@@ -738,6 +752,27 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     cy.style().update();
   }, [insightsEnabled, graphData, insightsData, singletonIds, selectedCommunityKey, applyCommunityFilter]);
 
+  // Re-fit visible graph area cleanly whenever panel visibility changes or window resizes
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy || cy.destroyed()) return;
+
+    const rafId = requestAnimationFrame(() => {
+      if (!cyRef.current || cyRef.current.destroyed()) return;
+      cyRef.current.resize();
+      if (pathResultRef.current?.found && pathResultRef.current?.nodes?.length > 0) {
+        const nodeSelector = pathResultRef.current.nodes.map(n => `#${CSS.escape(n.id)}`).join(', ');
+        const pNodes = cyRef.current.$(nodeSelector);
+        if (pNodes.length > 0) {
+          cyRef.current.fit(pNodes, 70);
+          return;
+        }
+      }
+      cyRef.current.fit(null, 40);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [hasRightPanel, insightsEnabled, insightsPanelOpen, pathResult]);
+
   // Zoom / Fit handlers
   const handleZoomIn = () => {
     if (cyRef.current) cyRef.current.zoom(cyRef.current.zoom() * 1.3);
@@ -748,7 +783,10 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   };
 
   const handleFit = () => {
-    if (cyRef.current) cyRef.current.fit(null, 40);
+    if (cyRef.current && !cyRef.current.destroyed()) {
+      cyRef.current.resize();
+      cyRef.current.fit(null, 40);
+    }
   };
 
   const handleLoadMore = () => {
@@ -981,7 +1019,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       )}
 
       {/* Main Canvas Area */}
-      <div className="graph-canvas-wrapper">
+      <div className={`graph-canvas-wrapper ${hasRightPanel ? 'graph-canvas-wrapper--panel-open' : ''}`}>
         {loading ? (
           <LoadingState message={BRAND.app.loadingGraph} />
         ) : error ? (
