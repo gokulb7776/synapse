@@ -20,7 +20,7 @@
 
 | Full-Text Search & Command Palette (`Ctrl/Cmd+K`) | Live `[[Wiki Links]]`, Stubs & Rename Cascade |
 | :---: | :---: |
-| ![Full-text search with highlighted snippets and Command Palette](docs/media/demo-search-palette.gif) | ![Typing [[New Idea]] creates a stub node and renaming updates linking notes atomically](docs/media/editor-links-rename.gif) |
+| ![Full-text search with highlighted snippets and Command Palette](docs/media/demo-search-palette.gif) | ![Wiki-link stub creation and rename cascade in editor](docs/media/editor-links-rename.gif) |
 
 <details>
 <summary>1440x900 Portfolio Screenshots (Landing & Graph Insights)</summary>
