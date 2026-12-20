@@ -8,7 +8,14 @@ import { subscribeSessionReset } from '../../services/sessionManager.js';
 import { useGraphContext } from '../../context/GraphContext.jsx';
 import NoteCombobox from './NoteCombobox.jsx';
 import { LoadingState, EmptyState, ErrorState } from '../common/States.jsx';
+import {
+  COMMUNITY_PALETTE,
+  mergeInsightsIntoNodes,
+  computeNodeVisuals,
+} from './graphUtils.js';
 import './graph.css';
+
+export { COMMUNITY_PALETTE };
 
 // Register fcose layout extension once
 try {
@@ -19,16 +26,7 @@ try {
   console.warn('fcose registration:', e.message);
 }
 
-export const COMMUNITY_PALETTE = [
-  { bg: '#56B4E9', border: '#78C4F0' }, // Sky Blue
-  { bg: '#E69F00', border: '#F0B330' }, // Amber Orange
-  { bg: '#00E5A3', border: '#33EBB5' }, // Mint Emerald
-  { bg: '#F0E442', border: '#F4EC72' }, // Soft Yellow
-  { bg: '#7B9FFF', border: '#9AB6FF' }, // Accent Indigo Blue
-  { bg: '#FF7043', border: '#FF8A65' }, // Coral Vermilion
-  { bg: '#D18BFA', border: '#DEA7FB' }, // Lavender Purple
-  { bg: '#4DD0E1', border: '#80DEEA' }, // Cyan Teal
-];
+// Community palette imported and re-exported from graphUtils.js
 
 const GRAPH_STYLES = [
   {
@@ -195,6 +193,13 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
   const [insightsPanelOpen, setInsightsPanelOpen] = useState(true);
 
+  const graphDataRef = useRef(graphData);
+  graphDataRef.current = graphData;
+  const insightsEnabledRef = useRef(insightsEnabled);
+  insightsEnabledRef.current = insightsEnabled;
+  const insightsDataRef = useRef(insightsData);
+  insightsDataRef.current = insightsData;
+
   // Query Inspector state
   const [cypherInspectorOpen, setCypherInspectorOpen] = useState(false);
   const [copiedCypher, setCopiedCypher] = useState(false);
@@ -280,8 +285,9 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       const res = await graphApi.get(params, { signal: controller.signal });
       if (mySeq !== graphSeqRef.current) return;
 
+      const mergedNodes = mergeInsightsIntoNodes(res.nodes || [], insightsDataRef.current);
       setGraphData({
-        nodes: res.nodes || [],
+        nodes: mergedNodes,
         edges: res.edges || [],
         truncated: Boolean(res.truncated),
       });
@@ -352,13 +358,31 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     return () => window.removeEventListener('api:recovered', handleRecovered);
   }, [error, fetchGraph, availableTags.length, fetchTags]);
 
-  // Fetch insights from backend
+  // Fetch insights from backend and sync node metrics into active graph
   const fetchInsights = useCallback(async () => {
     setInsightsLoading(true);
     setInsightsError(null);
     try {
       const data = await insightsApi.get();
-      setInsightsData(data || { topNotes: [], communitySizes: {}, computedAt: null });
+      const safeData = data || { topNotes: [], communitySizes: {}, computedAt: null };
+      setInsightsData(safeData);
+
+      const currentNodes = graphDataRef.current?.nodes || [];
+      const mergedNodes = mergeInsightsIntoNodes(currentNodes, safeData);
+      if (mergedNodes !== currentNodes) {
+        setGraphData(prev => ({
+          ...prev,
+          nodes: mergeInsightsIntoNodes(prev.nodes, safeData),
+        }));
+      }
+
+      // Fallback refetch if server returned no nodeMetrics map or any non-stub node still lacks communityId
+      const missingCommunities = mergedNodes.some(
+        n => !n.isStub && (n.communityId === null || n.communityId === undefined)
+      );
+      if (safeData.computedAt && missingCommunities) {
+        await fetchGraph();
+      }
     } catch (err) {
       if (!err.isCanceled && !err.isSessionAbort) {
         console.error('Failed to load insights:', err);
@@ -367,17 +391,17 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     } finally {
       setInsightsLoading(false);
     }
-  }, []);
+  }, [fetchGraph]);
 
   const handleToggleInsights = useCallback(async () => {
     setInsightsEnabled(prev => {
       const next = !prev;
-      if (next && !insightsData.computedAt) {
+      if (next && (!insightsData.computedAt || !insightsData.nodeMetrics)) {
         fetchInsights();
       }
       return next;
     });
-  }, [insightsData.computedAt, fetchInsights]);
+  }, [insightsData.computedAt, insightsData.nodeMetrics, fetchInsights]);
 
   const handleRecompute = useCallback(async () => {
     if (recomputing || rateLimitCountdown > 0) return;
@@ -386,6 +410,10 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       const result = await insightsApi.recompute();
       setInsightsData(result);
       setRateLimitCountdown(10);
+      setGraphData(prev => ({
+        ...prev,
+        nodes: mergeInsightsIntoNodes(prev.nodes, result),
+      }));
       await fetchGraph();
     } catch (err) {
       console.error('Recompute failed:', err);
@@ -398,38 +426,21 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     }
   }, [recomputing, rateLimitCountdown, fetchGraph]);
 
-  // Compute node size and color based on degree or insights
+  // Structural elements only change when graphData changes (layout preserves across Insights toggles)
   const elements = useMemo(() => {
+    const enabledNow = insightsEnabledRef.current;
     const nodes = (graphData.nodes || []).map(n => {
-      const degree = n.degree || 0;
-      let size = Math.max(18, Math.min(54, 18 + degree * 4.5));
-      let color = n.isStub ? '#1f1f1f' : '#3a3a3a';
-      let borderColor = n.isStub ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.22)';
-
-      if (insightsEnabled) {
-        // Size by PageRank (scaled for clear visual distinction)
-        if (n.pageRank !== null && n.pageRank !== undefined && n.pageRank > 0) {
-          size = Math.max(20, Math.min(65, 20 + Math.sqrt(n.pageRank) * 110));
-        }
-
-        // Color by Louvain community (8-color color-blind safe palette)
-        if (!n.isStub && n.communityId !== null && n.communityId !== undefined) {
-          const col = COMMUNITY_PALETTE[Math.abs(n.communityId) % COMMUNITY_PALETTE.length];
-          color = col.bg;
-          borderColor = col.border;
-        }
-      }
-
+      const visuals = computeNodeVisuals(n, { insightsEnabled: enabledNow });
       return {
         data: {
           id: n.id,
           title: n.title || 'Untitled',
           isStub: Boolean(n.isStub),
-          degree,
+          degree: n.degree || 0,
           tags: n.tags || [],
-          size,
-          color,
-          borderColor,
+          size: visuals.size,
+          color: visuals.color,
+          borderColor: visuals.borderColor,
           pageRank: n.pageRank,
           communityId: n.communityId,
         },
@@ -445,7 +456,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     }));
 
     return [...nodes, ...edges];
-  }, [graphData, insightsEnabled]);
+  }, [graphData]);
 
   const handleFindPath = useCallback(async (overrideFrom, overrideTo) => {
     const fromId = overrideFrom !== undefined ? overrideFrom : pathFrom;
@@ -651,6 +662,29 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       }
     };
   }, [elements, loading, error, onSelectNote, navigate]);
+
+  // Re-evaluate node colors and sizes dynamically when insights state or data updates
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy || cy.destroyed()) return;
+
+    const nodeById = new Map((graphData.nodes || []).map(n => [n.id, n]));
+    cy.batch(() => {
+      cy.nodes().forEach(cyNode => {
+        const src = nodeById.get(cyNode.id());
+        if (!src) return;
+        const visuals = computeNodeVisuals(src, { insightsEnabled });
+        cyNode.data({
+          size: visuals.size,
+          color: visuals.color,
+          borderColor: visuals.borderColor,
+          pageRank: src.pageRank,
+          communityId: src.communityId,
+        });
+      });
+    });
+    cy.style().update();
+  }, [insightsEnabled, graphData, insightsData]);
 
   // Zoom / Fit handlers
   const handleZoomIn = () => {

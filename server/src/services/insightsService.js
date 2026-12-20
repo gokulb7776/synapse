@@ -255,9 +255,18 @@ export async function computeInsights(userId) {
       score: Number(n.score.toFixed(6)),
     }));
 
+    const nodeMetrics = {};
+    for (const u of updates) {
+      nodeMetrics[u.id] = {
+        pageRank: u.pageRank,
+        communityId: u.communityId,
+      };
+    }
+
     return {
       topNotes,
       communitySizes,
+      nodeMetrics,
       computedAt: nowIso,
       capped: isCapped,
     };
@@ -279,6 +288,7 @@ export async function getInsights(userId) {
   let computedAtStr = null;
   const communitySizes = {};
   const topNotes = [];
+  const nodeMetrics = {};
 
   const session = getSession('READ');
   try {
@@ -328,6 +338,7 @@ export async function getInsights(userId) {
 
           const commKey = String(communityId);
           communitySizes[commKey] = (communitySizes[commKey] || 0) + 1;
+          nodeMetrics[id] = { pageRank: score, communityId };
 
           if (idx < 10) {
             topNotes.push({ id, title, score });
@@ -346,6 +357,7 @@ export async function getInsights(userId) {
   return {
     topNotes,
     communitySizes,
+    nodeMetrics,
     computedAt: computedAtStr,
     capped: false,
   };
