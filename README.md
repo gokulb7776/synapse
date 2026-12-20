@@ -138,7 +138,7 @@ See [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) for every variable, production 
 ```bash
 cd server
 npm run db:init                                  # creates unique constraints & full-text index
-npm run seed:demo -- --uid demo-user-synapse     # seeds 120 sample notes (115 real + 5 stubs) & 227 edges
+npm run seed:demo -- --uid demo-user-synapse     # seeds 120 notes (115 real + 5 stubs), 227 edges, 43 bridges, 5 clusters, 17 tags
 ```
 
 ### 3. Run Locally
@@ -195,8 +195,8 @@ cd client && npm test && npm run build
 
 ## Performance & Quotas
 
-- **Landing Bundle Isolation**: `vendor-firebase` and `vendor-cytoscape` are code-split and dynamically imported on demand, keeping initial landing page JS transferred lightweight while scoring **92 / 100** (mobile) and **100 / 100** (desktop) Performance in live Lighthouse medians (`CLS = 0`).
-- **Non-Blocking Analytics**: Computing PageRank + Louvain on a 5,000-note / 20,000-edge graph synchronously blocked the main Node thread for ~162 ms; running inside `worker_threads` keeps max event loop delay around ~11 ms.
+- **Landing Bundle Isolation**: `vendor-firebase` and `vendor-cytoscape` are code-split and dynamically imported on demand, keeping initial landing page JS transferred lightweight while scoring **92 / 100** (mobile) and **100 / 100** (desktop) Performance in live Lighthouse medians (`CLS = 0`, measured at commit `5526c43`).
+- **Non-Blocking Analytics**: Computing PageRank + Louvain on 5,000 notes / 20,000 edges synchronously blocked the main Node thread for roughly 160–300 ms across runs; running inside `worker_threads` keeps maximum event-loop delay around 11–12 ms.
 - **Rate Limits & Quotas Reference**: See [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md#free-tier-quotas--rate-limits).
 
 ---

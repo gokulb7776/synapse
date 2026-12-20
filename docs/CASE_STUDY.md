@@ -39,7 +39,7 @@ Because notes connect via immutable UUIDs (`Note.id`), renaming a note never cor
 
 Graph analytics use `graphology` on non-stub notes only: directed PageRank (`damping: 0.85`, `maxIterations: 100`) and undirected Louvain community detection driven by a seeded PRNG so community IDs remain reproducible across recomputes (sorted largest-first, `0` = largest).
 
-On a synthetic **5,000-node / 20,000-edge** graph, running both algorithms synchronously blocked the single Node.js event loop for **161.9 ms**. Moving computation into `worker_threads` ([`insightsWorker.js`](../server/src/workers/insightsWorker.js)) took **304.0 ms** total wall-clock time while cutting peak event-loop block to **11.1 ms** (`10.2 ms` mean), keeping API health checks and editor autosaves responsive. Writes trigger per-user recomputation on a **5 s** debounce; results persist on `Note` nodes so cold reads stay instant.
+On a synthetic benchmark (**5,000 notes / 20,000 edges, Node 22, my laptop**), the synchronous computation blocked the event loop for roughly **160–300 ms** across runs, and with the worker thread ([`insightsWorker.js`](../server/src/workers/insightsWorker.js)) the maximum event-loop delay was about **11–12 ms**, keeping API health checks and editor autosaves responsive. Writes trigger per-user recomputation on a **5 s** debounce; results persist on `Note` nodes so cold reads stay instant.
 
 ---
 
@@ -58,7 +58,7 @@ Deploying across **Neo4j Aura Free**, **Render Free**, and **Vercel** imposed co
 
 - **Aura Free (200k-node ceiling, 72h pause)**: Enforced per-user quotas (**1,000** notes, **50,000** chars/body, **20** tags/note, **200** links/note), a **150,000-node** global `503 capacity_reached` guard, and a daily GitHub Actions ping on `/health/db`.
 - **Render Free cold starts**: Added an `"API is waking up"` banner with capped backoff and separated `/health` from rate-limited `/health/db`.
-- **Bundle splitting & visual graph clarity**: Keeping `vendor-firebase` (`51.34 kB` gz) and `vendor-cytoscape` (`144.22 kB` gz) lazy-loaded off `/` kept initial landing JS transferred at **76,992 bytes**, scoring live **Lighthouse medians** on `https://my-synapse.vercel.app` (Intel UHD hardware GPU) of **100 / 100** Desktop (`FCP/LCP 274 ms`, `TBT 49 ms`, `CLS 0`) and **92 Performance / 100 Accessibility / 100 Best Practices / 100 SEO** Mobile (`FCP/LCP 930 ms`, `TBT 330 ms`, `CLS 0`, `SI 2,234 ms`). On the **120-note / 227-edge** demo graph (43 cross-cluster edges, 5 clusters, 18 tags), top-25% label filtering (`31` default labels) and canvas resizing cut overlapping label pairs by **86%–88%** (`50–51` down to `6–7`) with `0` hidden behind panels.
+- **Bundle splitting & visual graph clarity**: Keeping `vendor-firebase` (`51.34 kB` gz) and `vendor-cytoscape` (`144.22 kB` gz) lazy-loaded off `/` kept initial landing JS transferred at **76,992 bytes**. Live Lighthouse medians (measured on the live site against commit `5526c43`, hardware GPU; not re-run after the graph changes) were **100 / 100** Desktop (`FCP/LCP 274 ms`, `TBT 49 ms`, `CLS 0`) and **92 Performance / 100 Accessibility / 100 Best Practices / 100 SEO** Mobile (`FCP/LCP 930 ms`, `TBT 330 ms`, `CLS 0`, `SI 2,234 ms`). On the **120-node** (**115** notes + **5** stubs) / **227-edge** Aura demo graph (**43** bridges, **5** clusters, **17** tags), top-25% label filtering (`31` default labels) and canvas resizing cut overlapping label pairs by **86%–88%** (`50–51` down to `6–7`) with `0` hidden behind panels.
 
 ---
 
