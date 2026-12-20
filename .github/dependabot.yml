@@ -4,6 +4,10 @@ updates:
     directory: "/server"
     schedule:
       interval: "weekly"
+    # Skip major version bumps (they break the build); patch and minor updates still arrive.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       server-dependencies:
         patterns:
@@ -13,6 +17,10 @@ updates:
     directory: "/client"
     schedule:
       interval: "weekly"
+    # Skip major version bumps (they break the build); patch and minor updates still arrive.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       client-dependencies:
         patterns:
