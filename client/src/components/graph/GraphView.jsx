@@ -12,6 +12,8 @@ import {
   COMMUNITY_PALETTE,
   mergeInsightsIntoNodes,
   computeNodeVisuals,
+  buildCommunityLegend,
+  matchesCommunityKey,
 } from './graphUtils.js';
 import './graph.css';
 
@@ -109,6 +111,14 @@ const GRAPH_STYLES = [
     },
   },
   {
+    selector: 'node.community-selected',
+    style: {
+      'border-color': '#ffffff',
+      'border-width': 2.5,
+      'z-index': 998,
+    },
+  },
+  {
     selector: 'node.path-node',
     style: {
       'background-color': '#7b9fff',
@@ -192,6 +202,12 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const [recomputing, setRecomputing] = useState(false);
   const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
   const [insightsPanelOpen, setInsightsPanelOpen] = useState(true);
+  const [selectedCommunityKey, setSelectedCommunityKey] = useState(null);
+
+  const { items: communityLegendItems, singletonIds } = useMemo(
+    () => buildCommunityLegend(insightsData.communitySizes),
+    [insightsData.communitySizes]
+  );
 
   const graphDataRef = useRef(graphData);
   graphDataRef.current = graphData;
@@ -199,6 +215,31 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   insightsEnabledRef.current = insightsEnabled;
   const insightsDataRef = useRef(insightsData);
   insightsDataRef.current = insightsData;
+  const singletonIdsRef = useRef(singletonIds);
+  singletonIdsRef.current = singletonIds;
+  const selectedCommunityKeyRef = useRef(selectedCommunityKey);
+  selectedCommunityKeyRef.current = selectedCommunityKey;
+
+  const applyCommunityFilter = useCallback((cy, activeKey, isolatedSet) => {
+    if (!cy || cy.destroyed() || pathResultRef.current) return;
+    cy.elements().removeClass('dimmed highlighted community-selected');
+    if (!activeKey) return;
+
+    const matched = cy.nodes().filter(n =>
+      matchesCommunityKey(
+        { isStub: Boolean(n.data('isStub')), communityId: n.data('communityId') },
+        activeKey,
+        isolatedSet
+      )
+    );
+    cy.elements().addClass('dimmed');
+    matched.removeClass('dimmed').addClass('community-selected');
+    matched.connectedEdges().forEach(edge => {
+      if (matched.contains(edge.source()) && matched.contains(edge.target())) {
+        edge.removeClass('dimmed').addClass('highlighted');
+      }
+    });
+  }, []);
 
   // Query Inspector state
   const [cypherInspectorOpen, setCypherInspectorOpen] = useState(false);
@@ -333,6 +374,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       setPathError(null);
       setInsightsData({ topNotes: [], communitySizes: {}, computedAt: null });
       setInsightsEnabled(false);
+      setSelectedCommunityKey(null);
       setActiveCypher('');
       if (cyRef.current) {
         try {
@@ -396,7 +438,9 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const handleToggleInsights = useCallback(async () => {
     setInsightsEnabled(prev => {
       const next = !prev;
-      if (next && (!insightsData.computedAt || !insightsData.nodeMetrics)) {
+      if (!next) {
+        setSelectedCommunityKey(null);
+      } else if (!insightsData.computedAt || !insightsData.nodeMetrics) {
         fetchInsights();
       }
       return next;
@@ -429,8 +473,12 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   // Structural elements only change when graphData changes (layout preserves across Insights toggles)
   const elements = useMemo(() => {
     const enabledNow = insightsEnabledRef.current;
+    const isolatedNow = singletonIdsRef.current;
     const nodes = (graphData.nodes || []).map(n => {
-      const visuals = computeNodeVisuals(n, { insightsEnabled: enabledNow });
+      const visuals = computeNodeVisuals(n, {
+        insightsEnabled: enabledNow,
+        singletonCommunityIds: isolatedNow,
+      });
       return {
         data: {
           id: n.id,
@@ -614,7 +662,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
 
     cy.on('mouseout', 'node', () => {
       if (!pathResultRef.current) {
-        cy.elements().removeClass('dimmed').removeClass('highlighted');
+        applyCommunityFilter(cy, selectedCommunityKeyRef.current, singletonIdsRef.current);
       }
       setSelectedNodeInfo(null);
     });
@@ -673,7 +721,10 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       cy.nodes().forEach(cyNode => {
         const src = nodeById.get(cyNode.id());
         if (!src) return;
-        const visuals = computeNodeVisuals(src, { insightsEnabled });
+        const visuals = computeNodeVisuals(src, {
+          insightsEnabled,
+          singletonCommunityIds: singletonIds,
+        });
         cyNode.data({
           size: visuals.size,
           color: visuals.color,
@@ -683,8 +734,9 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
         });
       });
     });
+    applyCommunityFilter(cy, insightsEnabled ? selectedCommunityKey : null, singletonIds);
     cy.style().update();
-  }, [insightsEnabled, graphData, insightsData]);
+  }, [insightsEnabled, graphData, insightsData, singletonIds, selectedCommunityKey, applyCommunityFilter]);
 
   // Zoom / Fit handlers
   const handleZoomIn = () => {
@@ -1066,18 +1118,27 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
                 </div>
 
                 {/* Communities legend */}
-                {Object.keys(insightsData.communitySizes || {}).length > 0 && (
+                {communityLegendItems.length > 0 && (
                   <div className="graph-insights-section">
-                    <span className="graph-insights-section-label">Communities ({Object.keys(insightsData.communitySizes).length})</span>
+                    <span className="graph-insights-section-label">
+                      Communities ({Object.keys(insightsData.communitySizes || {}).length})
+                    </span>
                     <div className="graph-community-chips">
-                      {Object.entries(insightsData.communitySizes).map(([commId, size]) => {
-                        const idx = parseInt(commId, 10);
-                        const col = COMMUNITY_PALETTE[idx % COMMUNITY_PALETTE.length];
+                      {communityLegendItems.map((item) => {
+                        const isSelected = selectedCommunityKey === item.key;
                         return (
-                          <div key={commId} className="graph-community-chip" style={{ borderColor: col.border }}>
-                            <span className="graph-community-dot" style={{ backgroundColor: col.bg }} />
-                            <span>C{commId}: {size}</span>
-                          </div>
+                          <button
+                            key={item.key}
+                            type="button"
+                            className={`graph-community-chip ${item.isIsolated ? 'graph-community-chip--isolated' : ''} ${isSelected ? 'graph-community-chip--active' : ''}`}
+                            style={{ borderColor: isSelected ? '#ffffff' : item.color.border }}
+                            onClick={() => setSelectedCommunityKey(prev => (prev === item.key ? null : item.key))}
+                            aria-pressed={isSelected}
+                            title={item.isIsolated ? 'Highlight all single-note communities' : `Highlight nodes in community ${item.commId}`}
+                          >
+                            <span className="graph-community-dot" style={{ backgroundColor: item.color.bg }} />
+                            <span>{item.label}</span>
+                          </button>
                         );
                       })}
                     </div>

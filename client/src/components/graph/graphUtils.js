@@ -15,7 +15,7 @@ export const COMMUNITY_PALETTE = [
   { bg: '#2EC4B6', border: '#75DFD5' }, // Turquoise Teal
 ];
 
-export const NEUTRAL_ISOLATED_COLOR = { bg: '#6b7280', border: '#9ca3af' };
+export const NEUTRAL_ISOLATED_COLOR = { bg: '#7c8594', border: '#a3acb9' };
 export const DEFAULT_NODE_COLOR = { bg: '#3a3a3a', border: 'rgba(255, 255, 255, 0.22)' };
 export const STUB_NODE_COLOR = { bg: '#1f1f1f', border: 'rgba(255, 255, 255, 0.35)' };
 
@@ -133,4 +133,18 @@ export function buildCommunityLegend(communitySizes = {}) {
     items: communities,
     singletonIds: new Set(isolatedIds),
   };
+}
+
+/**
+ * Determine whether a graph node belongs to a selected legend chip key
+ * ('__isolated__' for all size-1 communities, or a specific communityId string).
+ */
+export function matchesCommunityKey(node, selectedKey, singletonIds = new Set()) {
+  if (!selectedKey || !node || node.isStub) return false;
+  if (node.communityId === null || node.communityId === undefined) return false;
+  const key = String(node.communityId);
+  if (selectedKey === '__isolated__') {
+    return singletonIds.has(key);
+  }
+  return key === String(selectedKey);
 }

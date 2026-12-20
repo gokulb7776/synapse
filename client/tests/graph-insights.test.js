@@ -8,6 +8,7 @@ import {
   mergeInsightsIntoNodes,
   computeNodeVisuals,
   buildCommunityLegend,
+  matchesCommunityKey,
 } from '../src/components/graph/graphUtils.js';
 
 test('mergeInsightsIntoNodes merges communityId and pageRank when insights arrive after /graph', () => {
@@ -105,4 +106,18 @@ test('buildCommunityLegend groups all size-1 communities into Isolated (N) with 
     { insightsEnabled: true, singletonCommunityIds: singletonIds }
   );
   assert.equal(isoVis.color, NEUTRAL_ISOLATED_COLOR.bg);
+});
+
+test('matchesCommunityKey highlights matching community or isolated group and excludes stubs', () => {
+  const singletonIds = new Set(['5', '6', '7']);
+  const c0 = { id: '1', isStub: false, communityId: 0 };
+  const iso = { id: '2', isStub: false, communityId: 6 };
+  const stub = { id: '3', isStub: true, communityId: null };
+
+  assert.equal(matchesCommunityKey(c0, '0', singletonIds), true);
+  assert.equal(matchesCommunityKey(c0, '1', singletonIds), false);
+  assert.equal(matchesCommunityKey(iso, '__isolated__', singletonIds), true);
+  assert.equal(matchesCommunityKey(c0, '__isolated__', singletonIds), false);
+  assert.equal(matchesCommunityKey(stub, '0', singletonIds), false);
+  assert.equal(matchesCommunityKey(stub, '__isolated__', singletonIds), false);
 });
