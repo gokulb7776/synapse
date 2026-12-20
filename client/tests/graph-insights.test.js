@@ -9,6 +9,9 @@ import {
   computeNodeVisuals,
   buildCommunityLegend,
   matchesCommunityKey,
+  truncateLabel,
+  computeTopNodeIds,
+  computeDeterministicPositions,
 } from '../src/components/graph/graphUtils.js';
 
 test('mergeInsightsIntoNodes merges communityId and pageRank when insights arrive after /graph', () => {
@@ -120,4 +123,42 @@ test('matchesCommunityKey highlights matching community or isolated group and ex
   assert.equal(matchesCommunityKey(c0, '__isolated__', singletonIds), false);
   assert.equal(matchesCommunityKey(stub, '0', singletonIds), false);
   assert.equal(matchesCommunityKey(stub, '__isolated__', singletonIds), false);
+});
+
+test('truncateLabel truncates titles cleanly at 22 characters with ellipsis', () => {
+  assert.equal(truncateLabel('Short Title'), 'Short Title');
+  assert.equal(truncateLabel('Exactly 22 Characters!'), 'Exactly 22 Characters!');
+  const long = truncateLabel('Transformer Architecture Overview');
+  assert.ok(long.length <= 22);
+  assert.ok(long.endsWith('…'));
+});
+
+test('computeTopNodeIds selects top ~25% by degree or PageRank deterministically', () => {
+  const nodes = Array.from({ length: 12 }, (_, i) => ({
+    id: `n${i}`,
+    title: `Note ${i}`,
+    degree: i,
+    pageRank: (11 - i) * 0.01,
+  }));
+
+  const topByDegree = computeTopNodeIds(nodes, { ratio: 0.25, usePageRank: false });
+  assert.equal(topByDegree.size, 3);
+  assert.deepEqual([...topByDegree].sort(), ['n10', 'n11', 'n9']);
+
+  const topByPr = computeTopNodeIds(nodes, { ratio: 0.25, usePageRank: true });
+  assert.equal(topByPr.size, 3);
+  assert.deepEqual([...topByPr].sort(), ['n0', 'n1', 'n2']);
+});
+
+test('computeDeterministicPositions returns identical positions across calls', () => {
+  const nodes = [
+    { id: 'b', title: 'Beta', degree: 2 },
+    { id: 'a', title: 'Alpha', degree: 5 },
+    { id: 'c', title: 'Gamma', degree: 1 },
+  ];
+  const p1 = computeDeterministicPositions(nodes);
+  const p2 = computeDeterministicPositions([...nodes].reverse());
+  assert.deepEqual(p1.get('a'), p2.get('a'));
+  assert.deepEqual(p1.get('b'), p2.get('b'));
+  assert.deepEqual(p1.get('c'), p2.get('c'));
 });

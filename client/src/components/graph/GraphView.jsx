@@ -14,7 +14,12 @@ import {
   computeNodeVisuals,
   buildCommunityLegend,
   matchesCommunityKey,
+  truncateLabel,
+  computeTopNodeIds,
+  computeDeterministicPositions,
 } from './graphUtils.js';
+
+const ZOOM_SHOW_ALL_LABELS = 1.15;
 import './graph.css';
 
 export { COMMUNITY_PALETTE };
@@ -35,21 +40,32 @@ const GRAPH_STYLES = [
     selector: 'node',
     style: {
       'background-color': '#3a3a3a',
-      'label': 'data(title)',
-      'color': '#d8d8d8',
+      'label': '',
+      'color': '#e4e4e4',
       'font-family': 'Inter, system-ui, -apple-system, sans-serif',
       'font-size': '11px',
-      'font-weight': 400,
+      'font-weight': 500,
+      'min-zoomed-font-size': 8,
       'text-valign': 'bottom',
       'text-margin-y': 6,
-      'text-wrap': 'ellipsis',
-      'text-max-width': '120px',
+      'text-background-color': '#050505',
+      'text-background-opacity': 0.84,
+      'text-background-padding': '3px',
+      'text-background-shape': 'roundrectangle',
+      'text-border-width': 0.5,
+      'text-border-color': 'rgba(255, 255, 255, 0.1)',
       'width': 'data(size)',
       'height': 'data(size)',
       'border-width': 1.5,
       'border-color': 'rgba(255, 255, 255, 0.22)',
       'transition-property': 'background-color, border-color, opacity, border-width',
       'transition-duration': '0.15s',
+    },
+  },
+  {
+    selector: 'node[?isTopNode], node:selected, node.show-label, node.highlighted, node.path-node, node.community-selected',
+    style: {
+      'label': 'data(labelText)',
     },
   },
   {
@@ -71,6 +87,13 @@ const GRAPH_STYLES = [
     },
   },
   {
+    selector: 'node.dimmed',
+    style: {
+      'opacity': 0.12,
+      'label': '',
+    },
+  },
+  {
     selector: 'node.highlighted',
     style: {
       'background-color': '#ffffff',
@@ -78,13 +101,8 @@ const GRAPH_STYLES = [
       'border-width': 2.5,
       'color': '#ffffff',
       'font-weight': 600,
+      'label': 'data(labelText)',
       'z-index': 999,
-    },
-  },
-  {
-    selector: 'node.dimmed',
-    style: {
-      'opacity': 0.12,
     },
   },
   {
@@ -483,15 +501,23 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const elements = useMemo(() => {
     const enabledNow = insightsEnabledRef.current;
     const isolatedNow = singletonIdsRef.current;
+    const topIds = computeTopNodeIds(graphData.nodes, {
+      ratio: 0.25,
+      usePageRank: enabledNow,
+    });
+    const positions = computeDeterministicPositions(graphData.nodes);
     const nodes = (graphData.nodes || []).map(n => {
       const visuals = computeNodeVisuals(n, {
         insightsEnabled: enabledNow,
         singletonCommunityIds: isolatedNow,
       });
+      const title = n.title || 'Untitled';
       return {
         data: {
           id: n.id,
-          title: n.title || 'Untitled',
+          title,
+          labelText: truncateLabel(title, 22),
+          isTopNode: topIds.has(n.id),
           isStub: Boolean(n.isStub),
           degree: n.degree || 0,
           tags: n.tags || [],
@@ -501,6 +527,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           pageRank: n.pageRank,
           communityId: n.communityId,
         },
+        position: positions.get(n.id) || { x: 0, y: 0 },
       };
     });
 
@@ -612,27 +639,47 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     cyRef.current = cy;
     containerEl._cy = cy;
 
-    // Run layout
+    // Run deterministic, compact fcose layout so disconnected nodes pack cleanly beside main cluster
     const layoutConfig = {
       name: 'fcose',
-      quality: 'default',
-      randomize: true,
+      quality: 'proof',
+      randomize: false,
       animate: false,
       fit: true,
       padding: 40,
-      nodeRepulsion: 4500,
-      idealEdgeLength: 60,
-      edgeElasticity: 0.45,
-      gravity: 0.25,
+      nodeRepulsion: () => 7500,
+      idealEdgeLength: () => 95,
+      edgeElasticity: () => 0.45,
+      nodeSeparation: 85,
+      gravity: 0.35,
+      gravityRange: 2.2,
+      gravityCompound: 1.0,
+      gravityRangeCompound: 1.5,
+      numIter: 2500,
       tile: true,
+      tilingPaddingVertical: 14,
+      tilingPaddingHorizontal: 14,
+      packComponents: true,
     };
 
     try {
       cy.layout(layoutConfig).run();
     } catch (err) {
       console.warn('fcose fallback to cose:', err);
-      cy.layout({ name: 'cose', animate: false, fit: true, padding: 40 }).run();
+      cy.layout({ name: 'cose', randomize: false, animate: false, fit: true, padding: 40 }).run();
     }
+
+    let showAllLabels = cy.zoom() >= ZOOM_SHOW_ALL_LABELS;
+    if (showAllLabels) {
+      cy.nodes().addClass('show-label');
+    }
+    cy.on('zoom', () => {
+      const shouldShowAll = cy.zoom() >= ZOOM_SHOW_ALL_LABELS;
+      if (shouldShowAll !== showAllLabels) {
+        showAllLabels = shouldShowAll;
+        cy.nodes().toggleClass('show-label', shouldShowAll);
+      }
+    });
 
     if (cy.nodes().length === 1) {
       cy.zoom(1.2);
@@ -730,6 +777,10 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
     const cy = cyRef.current;
     if (!cy || cy.destroyed()) return;
 
+    const topIds = computeTopNodeIds(graphData.nodes, {
+      ratio: 0.25,
+      usePageRank: insightsEnabled,
+    });
     const nodeById = new Map((graphData.nodes || []).map(n => [n.id, n]));
     cy.batch(() => {
       cy.nodes().forEach(cyNode => {
@@ -743,6 +794,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           size: visuals.size,
           color: visuals.color,
           borderColor: visuals.borderColor,
+          isTopNode: topIds.has(src.id),
           pageRank: src.pageRank,
           communityId: src.communityId,
         });

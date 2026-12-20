@@ -148,3 +148,56 @@ export function matchesCommunityKey(node, selectedKey, singletonIds = new Set())
   }
   return key === String(selectedKey);
 }
+
+/**
+ * Truncate long note titles to ~22 characters with an ellipsis for readable graph labels.
+ */
+export function truncateLabel(title, maxLen = 22) {
+  const clean = String(title || 'Untitled').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+/**
+ * Return a Set of the top ~25% node IDs ranked deterministically by PageRank (when insights are on)
+ * or degree (otherwise).
+ */
+export function computeTopNodeIds(nodes = [], { ratio = 0.25, usePageRank = false } = {}) {
+  if (!Array.isArray(nodes) || nodes.length === 0) return new Set();
+  const limit = Math.max(1, Math.ceil(nodes.length * ratio));
+  const sorted = [...nodes].sort((a, b) => {
+    const scoreA = usePageRank && a.pageRank != null ? Number(a.pageRank) : Number(a.degree || 0);
+    const scoreB = usePageRank && b.pageRank != null ? Number(b.pageRank) : Number(b.degree || 0);
+    if (scoreB !== scoreA) return scoreB - scoreA;
+    const titleCmp = String(a.title || '').localeCompare(String(b.title || ''));
+    if (titleCmp !== 0) return titleCmp;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+  return new Set(sorted.slice(0, limit).map(n => n.id));
+}
+
+/**
+ * Compute deterministic initial (x, y) coordinates via a phyllotaxis (golden-angle) spiral
+ * so fcose with randomize:false produces identical positions across every load.
+ */
+export function computeDeterministicPositions(nodes = []) {
+  const positions = new Map();
+  const sorted = [...nodes].sort((a, b) => {
+    const degDiff = Number(b.degree || 0) - Number(a.degree || 0);
+    if (degDiff !== 0) return degDiff;
+    const titleCmp = String(a.title || '').localeCompare(String(b.title || ''));
+    if (titleCmp !== 0) return titleCmp;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const spread = 42;
+  sorted.forEach((n, idx) => {
+    const r = spread * Math.sqrt(idx + 1);
+    const theta = idx * goldenAngle;
+    positions.set(n.id, {
+      x: Math.round(r * Math.cos(theta) * 100) / 100,
+      y: Math.round(r * Math.sin(theta) * 100) / 100,
+    });
+  });
+  return positions;
+}
