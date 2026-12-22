@@ -559,8 +559,11 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
 
         if (res.found && res.nodes && res.nodes.length > 0) {
           cy.elements().addClass('dimmed');
-          const nodeSelector = res.nodes.map(n => `#${CSS.escape(n.id)}`).join(', ');
-          const pathNodes = cy.$(nodeSelector);
+          let pathNodes = cy.collection();
+          res.nodes.forEach(n => {
+            const el = cy.getElementById(n.id);
+            if (el.length > 0) pathNodes = pathNodes.union(el);
+          });
           pathNodes.removeClass('dimmed').addClass('highlighted path-node');
 
           if (res.edges && res.edges.length > 0) {
@@ -602,7 +605,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
   const handleJumpToNode = useCallback((nodeId) => {
     if (cyRef.current) {
       const cy = cyRef.current;
-      const el = cy.$(`#${CSS.escape(nodeId)}`);
+      const el = cy.getElementById(nodeId);
       if (el.length > 0) {
         cy.animate({
           center: { eles: el },
@@ -745,7 +748,7 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
           setPathResult(null);
           if (cyRef.current) {
             cyRef.current.elements().removeClass('highlighted path-node path-edge dimmed');
-            cy.$(`#${CSS.escape(noteId)}`).addClass('highlighted path-node');
+            cy.getElementById(noteId).addClass('highlighted path-node');
           }
         }
         return;
@@ -813,8 +816,11 @@ export default function GraphView({ initialCenter = null, onSelectNote = null })
       if (!cyRef.current || cyRef.current.destroyed()) return;
       cyRef.current.resize();
       if (pathResultRef.current?.found && pathResultRef.current?.nodes?.length > 0) {
-        const nodeSelector = pathResultRef.current.nodes.map(n => `#${CSS.escape(n.id)}`).join(', ');
-        const pNodes = cyRef.current.$(nodeSelector);
+        let pNodes = cyRef.current.collection();
+        pathResultRef.current.nodes.forEach(n => {
+          const el = cyRef.current.getElementById(n.id);
+          if (el.length > 0) pNodes = pNodes.union(el);
+        });
         if (pNodes.length > 0) {
           cyRef.current.fit(pNodes, 70);
           return;
